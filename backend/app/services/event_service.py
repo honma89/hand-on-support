@@ -1,6 +1,7 @@
 import uuid
+from datetime import datetime
 
-from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
+from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from app.models.enums import EventStatus, NotificationType, RegistrationStatus, UserRole
 from app.models.event import Event
 from app.models.user import User
@@ -31,6 +32,11 @@ class EventService:
         if actor.role == UserRole.ORGANIZER and event.organizer_id == actor.id:
             return
         raise ForbiddenError("You do not have permission to manage this event.")
+
+    @staticmethod
+    def _assert_valid_dates(start: datetime, end: datetime) -> None:
+        if end <= start:
+            raise ValidationError("The event must end after it starts.")
 
     async def list_events(
         self, *, sort_by: str = "soonest", offset: int = 0, limit: int = 20, **filters
@@ -102,18 +108,25 @@ class EventService:
         )
 
     async def create_event(self, data: EventCreate, organizer: User) -> Event:
+        self._assert_valid_dates(data.start_datetime, data.end_datetime)
         event = Event(**data.model_dump(), organizer_id=organizer.id)
         return await self.event_repo.create(event)
 
     async def update_event(self, event_id: uuid.UUID, data: EventUpdate, actor: User) -> Event:
-        event = await self.event_repo.get_by_id(event_id)
+        event = await self.event_repo.get_for_update(event_id)
         if not event:
             raise NotFoundError("Event not found.")
         self._assert_can_manage(event, actor)
 
         was_cancelled = event.status == EventStatus.CANCELLED
-        for field, value in data.model_dump(exclude_unset=True).items():
+        changes = data.model_dump(exclude_unset=True)
+        # Everyone was told it's off and may have made other plans.
+        if was_cancelled and changes.get("status", event.status) != EventStatus.CANCELLED:
+            raise ConflictError("A cancelled event can't be reopened. Create a new one instead.")
+        for field, value in changes.items():
             setattr(event, field, value)
+        if changes.keys() & {"start_datetime", "end_datetime"}:
+            self._assert_valid_dates(event.start_datetime, event.end_datetime)
 
         event = await self.event_repo.save(event)
         if event.status == EventStatus.CANCELLED and not was_cancelled:
@@ -134,7 +147,7 @@ class EventService:
             )
 
     async def delete_event(self, event_id: uuid.UUID, actor: User) -> None:
-        event = await self.event_repo.get_by_id(event_id)
+        event = await self.event_repo.get_for_update(event_id)
         if not event:
             raise NotFoundError("Event not found.")
         if actor.role != UserRole.ADMIN:

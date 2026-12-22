@@ -1,6 +1,6 @@
 import uuid
 
-from app.core.exceptions import ValidationError
+from app.core.exceptions import NotFoundError, ValidationError
 from app.models.enums import PointTransactionType
 from app.models.point_transaction import PointTransaction
 from app.repositories.point_repository import PointRepository
@@ -43,9 +43,26 @@ class PointService:
         )
         return await self.point_repo.create(transaction)
 
+    async def revoke_event_points(
+        self, user_id: uuid.UUID, event_id: uuid.UUID, description: str, actor_id: uuid.UUID
+    ) -> int:
+        """Takes back what a user got for an event. Returns the amount removed."""
+        amount = await self.point_repo.sum_for_event(user_id, event_id)
+        if amount:
+            await self.award_points(
+                user_id=user_id,
+                amount=-amount,
+                description=description,
+                event_id=event_id,
+                transaction_type=PointTransactionType.ADJUSTMENT,
+                created_by_id=actor_id,
+            )
+        return amount
+
     async def redeem_points(
         self, user_id: uuid.UUID, amount: int, description: str
     ) -> PointTransaction:
+        await self.point_repo.lock_user(user_id)
         balance = await self.point_repo.get_balance(user_id)
         if amount > balance:
             raise ValidationError("Insufficient point balance for this redemption.")
@@ -65,6 +82,8 @@ class PointService:
     ) -> PointTransaction:
         if amount == 0:
             raise ValidationError("Adjustment amount cannot be zero.")
+        if not await self.point_repo.lock_user(user_id):
+            raise NotFoundError("User not found.")
 
         return await self.point_repo.create(
             PointTransaction(

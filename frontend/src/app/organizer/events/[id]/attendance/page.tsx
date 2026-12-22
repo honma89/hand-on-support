@@ -4,6 +4,8 @@ import { use, useState } from "react";
 import Link from "next/link";
 import { useEvent } from "@/lib/hooks/use-events";
 import { useEventRegistrations, useMarkBulkAttendance } from "@/lib/hooks/use-events";
+import { useCurrentUser } from "@/lib/hooks/use-auth";
+import { getErrorMessage } from "@/lib/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import type { AttendanceStatus } from "@/lib/types";
 
@@ -11,6 +13,7 @@ export default function EventAttendancePage({ params }: { params: Promise<{ id: 
   const { id: eventId } = use(params);
   const { data: event } = useEvent(eventId);
   const { data: registrations, isLoading, isError } = useEventRegistrations(eventId);
+  const { data: currentUser } = useCurrentUser();
   const markAttendance = useMarkBulkAttendance(eventId);
 
   const [marks, setMarks] = useState<Record<string, AttendanceStatus>>({});
@@ -23,6 +26,8 @@ export default function EventAttendancePage({ params }: { params: Promise<{ id: 
     if (records.length === 0) return;
     markAttendance.mutate(records);
   };
+
+  const notStarted = !!event && new Date(event.start_datetime) > new Date();
 
   const registeredOnly = registrations?.filter((r) => r.status === "registered") ?? [];
 
@@ -44,6 +49,11 @@ export default function EventAttendancePage({ params }: { params: Promise<{ id: 
           Mark who showed up. Present volunteers automatically receive this event&apos;s points.
         </p>
 
+        {notStarted && (
+          <p role="status" className="font-body-md text-body-md text-on-surface mb-lg">
+            You can mark attendance once the event has started.
+          </p>
+        )}
         {isLoading && (
           <p className="text-on-surface-variant font-body-md text-body-md">Loading registrants…</p>
         )}
@@ -85,24 +95,33 @@ export default function EventAttendancePage({ params }: { params: Promise<{ id: 
                         </p>
                       </td>
                       <td className="py-sm text-right">
-                        <div className="inline-flex gap-xs">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={current === "present" ? "default" : "outline"}
-                            onClick={() => setMark(reg.user_id, "present")}
-                          >
-                            Present
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={current === "absent" ? "destructive" : "outline"}
-                            onClick={() => setMark(reg.user_id, "absent")}
-                          >
-                            Absent
-                          </Button>
-                        </div>
+                        {/* The API refuses this too: attendance earns points. */}
+                        {reg.user_id === currentUser?.id ? (
+                          <span className="font-body-md text-sm text-on-surface-variant">
+                            Ask an admin to mark you
+                          </span>
+                        ) : (
+                          <div className="inline-flex gap-xs">
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={notStarted}
+                              variant={current === "present" ? "default" : "outline"}
+                              onClick={() => setMark(reg.user_id, "present")}
+                            >
+                              Present
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={notStarted}
+                              variant={current === "absent" ? "destructive" : "outline"}
+                              onClick={() => setMark(reg.user_id, "absent")}
+                            >
+                              Absent
+                            </Button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -116,7 +135,7 @@ export default function EventAttendancePage({ params }: { params: Promise<{ id: 
           <div className="flex items-center gap-sm">
             <Button
               onClick={handleSave}
-              disabled={Object.keys(marks).length === 0 || markAttendance.isPending}
+              disabled={notStarted || Object.keys(marks).length === 0 || markAttendance.isPending}
             >
               {markAttendance.isPending ? "Saving…" : "Save Attendance"}
             </Button>
@@ -125,7 +144,7 @@ export default function EventAttendancePage({ params }: { params: Promise<{ id: 
             )}
             {markAttendance.isError && (
               <span className="font-body-md text-sm text-error">
-                Could not save attendance. Try again.
+                {getErrorMessage(markAttendance.error)}
               </span>
             )}
           </div>

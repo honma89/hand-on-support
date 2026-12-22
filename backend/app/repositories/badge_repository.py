@@ -17,6 +17,10 @@ class BadgeRepository:
         await self.db.refresh(badge)
         return badge
 
+    async def name_exists(self, name: str) -> bool:
+        result = await self.db.execute(select(Badge.id).where(Badge.name == name))
+        return result.scalar_one_or_none() is not None
+
     async def list_all(self) -> list[Badge]:
         result = await self.db.execute(select(Badge).order_by(Badge.criteria_value.asc()))
         return list(result.scalars().all())

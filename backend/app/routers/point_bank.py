@@ -3,7 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import ValidationError
+from app.core.exceptions import NotFoundError, ValidationError
 from app.db.session import get_db
 from app.deps import CurrentUser, require_admin
 from app.repositories.point_repository import PointRepository
@@ -81,6 +81,8 @@ async def admin_adjust_points(
         transaction = await service.adjust_points(
             data.user_id, data.amount, data.description, admin_id=current_user.id
         )
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message)
     except ValidationError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message)
     await db.commit()

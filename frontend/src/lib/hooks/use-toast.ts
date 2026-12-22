@@ -67,7 +67,9 @@ export function getErrorMessage(error: unknown, fallback = "Something went wrong
   if (isAxiosError(error)) {
     const detail = error.response?.data?.detail;
     if (typeof detail === "string") return detail;
-    if (Array.isArray(detail) && detail[0]?.msg) return detail[0].msg as string;
+    if (Array.isArray(detail) && detail[0]?.msg) {
+      return (detail[0].msg as string).replace(/^Value error, /, "");
+    }
     return error.message || fallback;
   }
   if (error instanceof Error && error.message) return error.message;

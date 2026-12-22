@@ -138,3 +138,6 @@ export const EVENT_CATEGORIES = [
   "Sports",
   "Other",
 ] as const;
+
+/** The most points one event can award. The API enforces the same limit (schemas/event.py). */
+export const MAX_EVENT_POINTS = 100;

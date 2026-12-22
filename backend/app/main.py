@@ -1,8 +1,11 @@
+import logging
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import DBAPIError
 
 from app.core.config import get_settings
 from app.routers import (
@@ -27,6 +30,7 @@ from app.routers import (
 # fixed and re-enabled below.
 
 settings = get_settings()
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -43,6 +47,24 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(DBAPIError)
+async def handle_database_error(request: Request, exc: DBAPIError) -> JSONResponse:
+    """
+    Safety net for input the schemas let through but Postgres refuses. Those
+    are the caller's mistakes, not crashes; anything else stays a 500.
+    """
+    error_class = (getattr(exc.orig, "sqlstate", None) or "")[:2]
+    if error_class == "22":  # value can't be stored: too long, too big, bad characters
+        status_code, detail = 422, "Some of the information isn't valid. Please check it."
+    elif error_class == "23":  # breaks a rule: duplicate, or refers to something missing
+        status_code, detail = 409, "This conflicts with existing data. Refresh and try again."
+    else:
+        raise exc
+    logger.warning("%s %s refused by the database: %s", request.method, request.url.path, exc.orig)
+    return JSONResponse(status_code=status_code, content={"detail": detail})
+
 
 app.include_router(auth.router, prefix=settings.API_V1_PREFIX)
 app.include_router(users.router, prefix=settings.API_V1_PREFIX)

@@ -1,5 +1,5 @@
 import axios, { type InternalAxiosRequestConfig } from "axios";
-import { hasSession, isSessionStale, refreshSession } from "@/lib/session";
+import { hasSession, isSessionStale, renewSession } from "@/lib/session";
 
 declare module "axios" {
   interface AxiosRequestConfig {
@@ -38,7 +38,7 @@ function managesSession(config: InternalAxiosRequestConfig): boolean {
 // optional auth (e.g. GET /events) answer an expired session with the
 // anonymous view, which would silently hide an organizer's own drafts.
 apiClient.interceptors.request.use(async (config) => {
-  if (!managesSession(config) && isSessionStale()) await refreshSession();
+  if (!managesSession(config) && isSessionStale()) await renewSession();
   return config;
 });
 
@@ -47,7 +47,7 @@ apiClient.interceptors.response.use(undefined, async (error: unknown) => {
   if (axios.isAxiosError(error) && error.response?.status === 401 && error.config) {
     const { config } = error;
     if (!managesSession(config) && !config.isSessionRetry && hasSession()) {
-      if (await refreshSession()) {
+      if (await renewSession()) {
         return apiClient.request({ ...config, isSessionRetry: true });
       }
     }

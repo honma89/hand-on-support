@@ -4,6 +4,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.enums import PointTransactionType
+from app.schemas.validation import MAX_INT
 
 
 class PointBalanceResponse(BaseModel):
@@ -27,10 +28,12 @@ class PointAdjustmentRequest(BaseModel):
     """Admin-only manual correction — amount may be positive or negative."""
 
     user_id: uuid.UUID
-    amount: int = Field(description="Positive to credit, negative to debit.")
+    amount: int = Field(
+        ge=-MAX_INT, le=MAX_INT, description="Positive to credit, negative to debit."
+    )
     description: str = Field(min_length=3, max_length=300)
 
 
 class PointRedeemRequest(BaseModel):
-    amount: int = Field(gt=0)
+    amount: int = Field(gt=0, le=MAX_INT)
     description: str = Field(min_length=3, max_length=300)

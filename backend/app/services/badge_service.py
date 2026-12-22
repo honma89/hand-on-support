@@ -1,5 +1,6 @@
 import uuid
 
+from app.core.exceptions import ConflictError
 from app.models.badge import Badge, UserBadge
 from app.models.enums import BadgeCriteriaType, NotificationType
 from app.repositories.attendance_repository import AttendanceRepository
@@ -25,6 +26,8 @@ class BadgeService:
         return await self.badge_repo.list_all()
 
     async def create_badge(self, name: str, description: str, icon: str, criteria_type, criteria_value: int) -> Badge:
+        if await self.badge_repo.name_exists(name):
+            raise ConflictError("A badge with this name already exists.")
         badge = Badge(
             name=name,
             description=description,
@@ -44,6 +47,9 @@ class BadgeService:
         PRESENT (see AttendanceService), which is the only event that can
         move either criteria metric.
         """
+        # Locked, so attendance marked at two events at once can't award a
+        # badge twice or miss one.
+        await self.point_repo.lock_user(user_id)
         all_badges = await self.badge_repo.list_all()
         earned_ids = await self.badge_repo.list_earned_badge_ids(user_id)
 

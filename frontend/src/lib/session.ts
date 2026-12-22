@@ -64,6 +64,24 @@ export function refreshSession(): Promise<boolean> {
   return inFlight;
 }
 
+let isLeaving = false;
+
+/**
+ * Renews the session for an API call. If it turns out to be over (logged out
+ * elsewhere, say), the access cookie can outlive it by a few minutes, during
+ * which middleware would keep showing pages that can't load anything. So clear
+ * the cookies and reload: middleware then asks for a login where one is needed.
+ */
+export async function renewSession(): Promise<boolean> {
+  if (await refreshSession()) return true;
+  if (!hasSession() && !isLeaving) {
+    isLeaving = true;
+    await axios.post("/api/v1/auth/logout", null, { withCredentials: true }).catch(() => {});
+    window.location.reload();
+  }
+  return false;
+}
+
 /** Waits for any refresh already running, so it can't undo a logout. */
 export async function waitForRefresh(): Promise<void> {
   await inFlight;

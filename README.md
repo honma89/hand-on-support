@@ -85,6 +85,19 @@ alembic revision --autogenerate -m "describe change"
 alembic upgrade head
 ```
 
+Run `alembic upgrade head` after every `git pull` too: the backend expects the
+newest tables. Logging in, for example, needs the `auth_sessions` table.
+
+## Safety rules
+
+- An event awards at most 100 points (`MAX_EVENT_POINTS` in
+  `backend/app/schemas/event.py` and `frontend/src/lib/constants/bhutan.ts`).
+- Attendance can be marked once an event has started, for people who signed up,
+  and never for yourself. Changing "present" to "absent" takes the points back.
+- After 10 failed logins in 15 minutes, an email address has to wait
+  (`LOGIN_MAX_ATTEMPTS` and `LOGIN_WINDOW_MINUTES` in `.env`).
+- Logging out ends the session on the server, not just in the browser.
+
 ## Modules implemented so far
 
 - [x] Module 0 — Project Foundation & Scaffolding

@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timezone
 
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.models.enums import EventStatus, NotificationType, RegistrationStatus, UserRole
@@ -21,11 +22,14 @@ class RegistrationService:
         self.notification_service = notification_service
 
     async def register_for_event(self, event_id: uuid.UUID, user: User) -> EventRegistration:
-        event = await self.event_repo.get_by_id(event_id)
+        # Locked, so simultaneous sign-ups can't share the last free seat.
+        event = await self.event_repo.get_for_update(event_id)
         if not event:
             raise NotFoundError("Event not found.")
         if event.status != EventStatus.PUBLISHED:
             raise ConflictError("This event is not open for registration.")
+        if event.end_datetime <= datetime.now(timezone.utc):
+            raise ConflictError("This event has already finished.")
 
         existing = await self.registration_repo.get_by_event_and_user(event_id, user.id)
         if existing and existing.status != RegistrationStatus.CANCELLED:
@@ -65,6 +69,7 @@ class RegistrationService:
         return registration
 
     async def cancel_registration(self, event_id: uuid.UUID, user: User) -> EventRegistration:
+        event = await self.event_repo.get_for_update(event_id)
         registration = await self.registration_repo.get_by_event_and_user(event_id, user.id)
         if not registration or registration.status == RegistrationStatus.CANCELLED:
             raise NotFoundError("Active registration not found.")
@@ -73,14 +78,18 @@ class RegistrationService:
         registration.status = RegistrationStatus.CANCELLED
         await self.registration_repo.save(registration)
 
-        # Promote the longest-waiting waitlisted volunteer into the freed slot.
-        if was_registered:
+        # Promote the longest-waiting waitlisted volunteer into the freed slot,
+        # unless the event is over or called off.
+        is_ongoing = (
+            event.status in (EventStatus.DRAFT, EventStatus.PUBLISHED)
+            and event.end_datetime > datetime.now(timezone.utc)
+        )
+        if was_registered and is_ongoing:
             next_in_line = await self.registration_repo.get_earliest_waitlisted(event_id)
             if next_in_line:
                 next_in_line.status = RegistrationStatus.REGISTERED
                 await self.registration_repo.save(next_in_line)
                 if self.notification_service:
-                    event = await self.event_repo.get_by_id(event_id)
                     await self.notification_service.notify(
                         user_id=next_in_line.user_id,
                         type=NotificationType.EVENT_REGISTRATION,

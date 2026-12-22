@@ -4,6 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.point_transaction import PointTransaction
+from app.models.user import User
 
 
 class PointRepository:
@@ -15,6 +16,25 @@ class PointRepository:
         await self.db.flush()
         await self.db.refresh(transaction)
         return transaction
+
+    async def lock_user(self, user_id: uuid.UUID) -> bool:
+        """
+        Locks a user's points until the transaction ends, so simultaneous
+        redemptions can't all spend the same balance. False if no such user.
+        """
+        result = await self.db.execute(
+            select(User.id).where(User.id == user_id).with_for_update(key_share=True)
+        )
+        return result.scalar_one_or_none() is not None
+
+    async def sum_for_event(self, user_id: uuid.UUID, event_id: uuid.UUID) -> int:
+        """Points the user currently holds from one event, after any corrections."""
+        result = await self.db.execute(
+            select(func.coalesce(func.sum(PointTransaction.amount), 0)).where(
+                PointTransaction.user_id == user_id, PointTransaction.event_id == event_id
+            )
+        )
+        return int(result.scalar_one())
 
     async def get_balance(self, user_id: uuid.UUID) -> int:
         result = await self.db.execute(

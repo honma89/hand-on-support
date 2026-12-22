@@ -3,7 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
+from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from app.db.session import get_db
 from app.deps import CurrentUser, CurrentUserOptional, require_admin, require_organizer_or_admin
 from app.models.enums import EventStatus, UserRole
@@ -122,7 +122,10 @@ async def create_event(
     db: AsyncSession = Depends(get_db),
     service: EventService = Depends(get_event_service),
 ):
-    event = await service.create_event(data, current_user)
+    try:
+        event = await service.create_event(data, current_user)
+    except ValidationError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message)
     await db.commit()
     return event
 
@@ -145,6 +148,10 @@ async def update_event(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message)
     except ForbiddenError as e:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=e.message)
+    except ConflictError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=e.message)
+    except ValidationError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message)
     await db.commit()
     return event
 
