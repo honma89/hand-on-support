@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+
+<html class="light" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Hand On Support - Youth Empowerment</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&amp;family=Inter:wght@400;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "surface-container-lowest": "#ffffff",
+                        "on-secondary": "#ffffff",
+                        "primary-fixed-dim": "#f1c100",
+                        "secondary-fixed": "#ffdbcd",
+                        "primary-fixed": "#ffe08b",
+                        "background": "#f9f9f9",
+                        "secondary-fixed-dim": "#ffb596",
+                        "tertiary": "#006874",
+                        "tertiary-fixed-dim": "#00daf0",
+                        "on-tertiary-fixed": "#001f24",
+                        "primary": "#745b00",
+                        "outline": "#80765f",
+                        "surface-bright": "#f9f9f9",
+                        "on-secondary-fixed-variant": "#7c2e00",
+                        "on-tertiary": "#ffffff",
+                        "on-primary-container": "#6f5700",
+                        "surface-dim": "#dadada",
+                        "inverse-primary": "#f1c100",
+                        "error-container": "#ffdad6",
+                        "on-secondary-container": "#541d00",
+                        "secondary": "#a33e00",
+                        "tertiary-fixed": "#95f1ff",
+                        "inverse-surface": "#2f3131",
+                        "on-surface-variant": "#4e4632",
+                        "surface-variant": "#e2e2e2",
+                        "surface-container-low": "#f3f3f3",
+                        "on-tertiary-container": "#00646e",
+                        "outline-variant": "#d2c5ab",
+                        "surface": "#f9f9f9",
+                        "surface-tint": "#745b00",
+                        "on-secondary-fixed": "#360f00",
+                        "on-tertiary-fixed-variant": "#004f57",
+                        "on-primary": "#ffffff",
+                        "on-primary-fixed-variant": "#584400",
+                        "on-surface": "#1a1c1c",
+                        "surface-container": "#eeeeee",
+                        "on-error-container": "#93000a",
+                        "primary-container": "#ffcc00",
+                        "tertiary-container": "#00e7fe",
+                        "error": "#ba1a1a",
+                        "secondary-container": "#fe6500",
+                        "on-error": "#ffffff",
+                        "surface-container-high": "#e8e8e8",
+                        "on-background": "#1a1c1c",
+                        "on-primary-fixed": "#241a00",
+                        "surface-container-highest": "#e2e2e2",
+                        "inverse-on-surface": "#f1f1f1"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "sm": "12px",
+                        "xl": "80px",
+                        "xs": "4px",
+                        "md": "24px",
+                        "margin-desktop": "64px",
+                        "base": "8px",
+                        "margin-mobile": "16px",
+                        "lg": "48px",
+                        "gutter": "24px"
+                    },
+                    "fontFamily": {
+                        "headline-md": ["Montserrat"],
+                        "body-md": ["Inter"],
+                        "body-lg": ["Inter"],
+                        "label-md": ["Inter"],
+                        "display-lg": ["Montserrat"],
+                        "headline-lg-mobile": ["Montserrat"],
+                        "headline-lg": ["Montserrat"]
+                    },
+                    "fontSize": {
+                        "headline-md": ["24px", { "lineHeight": "1.3", "fontWeight": "600" }],
+                        "body-md": ["16px", { "lineHeight": "1.5", "fontWeight": "400" }],
+                        "body-lg": ["18px", { "lineHeight": "1.6", "fontWeight": "400" }],
+                        "label-md": ["14px", { "lineHeight": "1.2", "fontWeight": "600" }],
+                        "display-lg": ["48px", { "lineHeight": "1.1", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "headline-lg-mobile": ["28px", { "lineHeight": "1.2", "fontWeight": "700" }],
+                        "headline-lg": ["32px", { "lineHeight": "1.2", "fontWeight": "700" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body {
+            background-color: theme('colors.background');
+            color: theme('colors.on-background');
+        }
+        .shadow-ambient {
+            box-shadow: 0px 4px 20px rgba(0, 0, 0, 0.05);
+        }
+        .shadow-ambient-hover:hover {
+            box-shadow: 0px 8px 30px rgba(0, 0, 0, 0.08);
+            transform: translateY(-2px);
+        }
+        .btn-primary {
+            background-color: theme('colors.primary-container');
+            color: theme('colors.on-primary-container');
+            transition: all 500ms ease;
+        }
+        .btn-primary:hover {
+            background-color: theme('colors.primary-fixed-dim');
+            transform: scale(1.02);
+        }
+        .btn-secondary {
+            border: 2px solid theme('colors.secondary-container');
+            color: theme('colors.secondary');
+            transition: all 500ms ease;
+        }
+        .btn-secondary:hover {
+            background-color: theme('colors.secondary-container');
+            color: theme('colors.on-secondary');
+            transform: scale(1.02);
+        }
+    </style>
+</head>
+<body class="antialiased min-h-screen flex flex-col pt-20">
+<!-- TopNavBar -->
+<nav class="bg-surface text-primary shadow-sm fixed top-0 left-0 w-full z-50 flex justify-between items-center px-margin-mobile md:px-margin-desktop h-20">
+<div class="font-headline-md text-headline-md font-bold text-primary">
+            Hand On Support
+        </div>
+<div class="hidden md:flex gap-md">
+<a class="text-primary font-bold border-b-2 border-primary pb-1 font-label-md text-label-md hover:text-primary transition-colors duration-300 scale-95 active:scale-90 transition-transform" href="#">Home</a>
+<a class="text-on-surface-variant font-label-md text-label-md hover:text-primary transition-colors duration-300 scale-95 active:scale-90 transition-transform" href="#">Impact</a>
+<a class="text-on-surface-variant font-label-md text-label-md hover:text-primary transition-colors duration-300 scale-95 active:scale-90 transition-transform" href="#">Events</a>
+<a class="text-on-surface-variant font-label-md text-label-md hover:text-primary transition-colors duration-300 scale-95 active:scale-90 transition-transform" href="#">Resources</a>
+<a class="text-on-surface-variant font-label-md text-label-md hover:text-primary transition-colors duration-300 scale-95 active:scale-90 transition-transform" href="#">Volunteer</a>
+</div>
+<div class="flex items-center gap-md">
+<button class="md:hidden">
+<span class="material-symbols-outlined">menu</span>
+</button>
+<button class="hidden md:flex btn-primary px-lg py-sm rounded-full font-label-md text-label-md">Join Us</button>
+</div>
+</nav>
+<main class="flex-grow">
+<!-- Hero Section -->
+<section class="relative w-full min-h-[819px] flex items-center justify-center px-margin-mobile md:px-margin-desktop overflow-hidden">
+<div class="absolute inset-0 z-0">
+<img class="w-full h-full object-cover opacity-90" data-alt="A vibrant, high-energy photograph of diverse Bhutanese youth smiling and working together outdoors in a sunlit community garden. The lighting is bright and warm, capturing a modern, energetic, and optimistic mood. The scene emphasizes movement, unity, and community action, aligning with a bright, welcoming color palette featuring warm yellows and earthy tones." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDY6maatu77Zk0b2UCs3oKWFCCQ6Q4AbRdQeSJ5S1l7dDXyqnYD0Lx-rWqlR7SQ2Iy17gLFnvHP1xwWhzIvfzuh9y11uri5zAO_pfHqroxsa05hDfs0lUEUye9l9JAelMOu_y1sYv1ZjLYsgTQAXjKzsRWppXmBoikt1l9WTDSwtyz3ASQVdvfihNhOR2pUHzVl9US3kQXU2-zqNJYgrLyzqfX2AeoxejKhy6PvbaUk_iS30PUSc0NymjlK0Wn4uHQ3cM1N-k1yREA"/>
+<div class="absolute inset-0 bg-gradient-to-r from-surface/90 to-surface/40"></div>
+</div>
+<div class="relative z-10 w-full max-w-7xl grid grid-cols-1 md:grid-cols-12 gap-gutter items-center">
+<div class="md:col-span-8 lg:col-span-7 flex flex-col gap-lg">
+<div class="inline-flex items-center gap-base bg-primary-container/20 text-primary-container px-md py-sm rounded-full w-fit">
+<span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">volunteer_activism</span>
+<span class="font-label-md text-label-md uppercase tracking-wider text-on-surface">Community First</span>
+</div>
+<h1 class="font-display-lg text-display-lg text-on-surface">Empowering Bhutanese Youth to Lead Change</h1>
+<p class="font-body-lg text-body-lg text-on-surface-variant max-w-2xl">
+                        Join a grassroots movement dedicated to building a brighter future through action, unity, and compassion. Together, we are creating sustainable impact in our local communities.
+                    </p>
+<div class="flex flex-col sm:flex-row gap-md pt-sm">
+<button class="btn-primary px-xl py-md rounded-full font-label-md text-label-md inline-flex justify-center items-center gap-sm shadow-ambient">
+                            Join Us
+                            <span class="material-symbols-outlined">arrow_forward</span>
+</button>
+<button class="btn-secondary px-xl py-md rounded-full font-label-md text-label-md inline-flex justify-center items-center gap-sm bg-surface">
+                            View Campaigns
+                        </button>
+</div>
+</div>
+</div>
+</section>
+<!-- Mission Bento Grid -->
+<section class="py-xl px-margin-mobile md:px-margin-desktop bg-surface-container-lowest">
+<div class="max-w-7xl mx-auto flex flex-col gap-xl">
+<div class="flex flex-col md:flex-row justify-between items-end gap-md">
+<div class="max-w-2xl">
+<h2 class="font-headline-lg text-headline-lg text-on-surface mb-sm">Our Mission</h2>
+<p class="font-body-md text-body-md text-on-surface-variant">Fostering unity and compassion through grassroots initiatives that empower the next generation.</p>
+</div>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-12 gap-md auto-rows-[250px]">
+<!-- Bento Box 1 -->
+<div class="md:col-span-8 bg-surface rounded-xl p-md shadow-ambient shadow-ambient-hover transition-all duration-300 flex flex-col justify-end relative overflow-hidden group">
+<img class="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" data-alt="A group of young volunteers planting trees in a rural landscape during golden hour. The lighting is warm and inspiring, highlighting their active engagement and teamwork. The image conveys a strong sense of environmental stewardship, optimism, and grassroots action within a vibrant, natural setting." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAWsuOY_bcZmqelHW7K_gzd-BGlTtYnUqI6S3O9NScqPw0PJAgOPRzBGM-5I1AXjLmQtZJf10tHf-D5N35boDU4tBlQ91heN5S6Llg4nFaGp-NNKJA6zwRzphozwt6sc0zITfg8iOUzup7BTvb6cWZ0X0Sqmo1rkOKBvGeLTWyqWQZGi5kxanGLmhuwTjQcuWZDYUYIQDsFoowaFaF5hjzUGf9t34sbcU3nq8JbQuQEmZ4wtsBP_takcsk6_Gv5uJ-g65Voz04T2CM"/>
+<div class="absolute inset-0 bg-gradient-to-t from-on-surface/90 via-on-surface/40 to-transparent"></div>
+<div class="relative z-10 text-surface-container-lowest flex flex-col gap-sm">
+<span class="bg-primary-container/20 text-primary-container px-sm py-xs rounded-full font-label-md text-label-md w-fit backdrop-blur-sm">Action</span>
+<h3 class="font-headline-md text-headline-md">Environmental Stewardship</h3>
+<p class="font-body-md text-body-md opacity-90 max-w-lg">Leading local initiatives to preserve and protect our natural heritage for future generations.</p>
+</div>
+</div>
+<!-- Bento Box 2 -->
+<div class="md:col-span-4 bg-primary-container rounded-xl p-md shadow-ambient shadow-ambient-hover transition-all duration-300 flex flex-col gap-md text-on-primary-container">
+<div class="bg-surface/20 w-12 h-12 rounded-full flex items-center justify-center">
+<span class="material-symbols-outlined" style="font-size: 28px; font-variation-settings: 'FILL' 1;">groups</span>
+</div>
+<div class="mt-auto">
+<h3 class="font-headline-md text-headline-md mb-xs">Unity</h3>
+<p class="font-body-md text-body-md opacity-90">Building strong, resilient community networks across regions.</p>
+</div>
+</div>
+<!-- Bento Box 3 -->
+<div class="md:col-span-4 bg-surface rounded-xl p-md shadow-ambient shadow-ambient-hover transition-all duration-300 flex flex-col gap-md">
+<div class="bg-secondary-container/10 text-secondary-container w-12 h-12 rounded-full flex items-center justify-center">
+<span class="material-symbols-outlined" style="font-size: 28px; font-variation-settings: 'FILL' 1;">favorite</span>
+</div>
+<div class="mt-auto">
+<h3 class="font-headline-md text-headline-md text-on-surface mb-xs">Compassion</h3>
+<p class="font-body-md text-body-md text-on-surface-variant">Providing hands-on support to those who need it most.</p>
+</div>
+</div>
+<!-- Bento Box 4 -->
+<div class="md:col-span-8 bg-surface rounded-xl p-md shadow-ambient shadow-ambient-hover transition-all duration-300 flex items-center justify-between border border-outline-variant/30">
+<div class="flex flex-col gap-sm max-w-md">
+<h3 class="font-headline-md text-headline-md text-on-surface">Join the Movement</h3>
+<p class="font-body-md text-body-md text-on-surface-variant">We are always looking for passionate individuals to help drive change.</p>
+</div>
+<button class="bg-surface-container hover:bg-surface-container-high p-lg rounded-full transition-colors flex items-center justify-center">
+<span class="material-symbols-outlined text-on-surface" style="font-size: 32px;">arrow_forward</span>
+</button>
+</div>
+</div>
+</div>
+</section>
+<!-- Upcoming Events -->
+<section class="py-xl px-margin-mobile md:px-margin-desktop bg-background">
+<div class="max-w-7xl mx-auto flex flex-col gap-xl">
+<div class="flex flex-col md:flex-row justify-between items-center gap-md">
+<div>
+<h2 class="font-headline-lg text-headline-lg text-on-surface mb-xs">Upcoming Events</h2>
+<p class="font-body-md text-body-md text-on-surface-variant">Get involved in local campaigns and volunteer opportunities.</p>
+</div>
+<button class="font-label-md text-label-md text-primary flex items-center gap-xs hover:underline">
+                        View Full Calendar <span class="material-symbols-outlined" style="font-size: 18px;">chevron_right</span>
+</button>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-md">
+<!-- Event Card 1 -->
+<div class="bg-surface rounded-xl shadow-ambient shadow-ambient-hover overflow-hidden flex flex-col">
+<div class="h-48 relative">
+<img class="w-full h-full object-cover" data-alt="A bright, energetic image of a youth-led community cleanup event in an urban park. Volunteers are wearing matching brightly colored t-shirts, picking up litter and smiling. The atmosphere is collaborative and positive, highlighting grassroots activism and civic duty in a modern, clean visual style." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBEpiZV7RZwfQVF8CJgAG3zIBMjfagAXG4gfLliGYaPb3iRYLWxM9GZti-ME_08s0Igh4RAfP2uPJWu_1-PmMl-xnXKHVE8drqWPyZpHQCR2yQisbC_OJrLIF_25hZIC02HLGm2SRUBzKsRMB3yH7yrrX0PJP0kKl7C2G1Cr2B7QVN7RdmVPq-UjCIdXsjirUtF699RZB3n067PNWh2AtELcfupwCa-waMlxfgmpcSJv2-7CgYmVSL3A8QYQEDU5YsmroL2BXwbE7Q"/>
+<div class="absolute top-sm right-sm bg-surface px-sm py-xs rounded-md shadow-sm flex flex-col items-center">
+<span class="font-label-md text-label-md text-secondary">OCT</span>
+<span class="font-headline-md text-headline-md text-on-surface leading-none">12</span>
+</div>
+</div>
+<div class="p-md flex flex-col gap-sm flex-grow">
+<span class="bg-secondary-container/10 text-secondary-container px-sm py-xs rounded-full font-label-md text-label-md w-fit">Campaign</span>
+<h3 class="font-headline-md text-headline-md text-on-surface line-clamp-2">City-Wide Clean Up Drive</h3>
+<div class="flex items-center gap-xs text-on-surface-variant font-body-md text-body-md mt-auto pt-sm">
+<span class="material-symbols-outlined" style="font-size: 18px;">location_on</span>
+<span>Thimphu Central Park</span>
+</div>
+</div>
+</div>
+<!-- Event Card 2 -->
+<div class="bg-surface rounded-xl shadow-ambient shadow-ambient-hover overflow-hidden flex flex-col">
+<div class="h-48 relative">
+<img class="w-full h-full object-cover" data-alt="A focused workshop setting where young adults are gathered around tables, actively discussing and planning. The lighting is soft and natural, emphasizing a professional yet approachable learning environment. The mood is serious but optimistic, capturing the essence of youth leadership training and educational empowerment." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDhtepmIx-o_21RRb4kgGiqF8cot1DSUT0KoNmxxoePBN5hWSKlNVCQXd7XVKMJBuOAIqO4S0elDlI1qJY8IASMYCOi0mcu4sYo-ZC4mwHQpQcQKCXeqGc3tzZJ4_37bWnZVwlnUC7r2xqG8d9wiWy6sYpHnp7xMaPSWMiDy-H5P6DjPOLJ_5jjJsEe3GCArEO9mBvtTWFC20xzzXPyxMmkVGZ4EcHmWjTV4b80YwIw4_hotq-M02kH847xTYAbb29PrKcCAFexpTY"/>
+<div class="absolute top-sm right-sm bg-surface px-sm py-xs rounded-md shadow-sm flex flex-col items-center">
+<span class="font-label-md text-label-md text-secondary">OCT</span>
+<span class="font-headline-md text-headline-md text-on-surface leading-none">18</span>
+</div>
+</div>
+<div class="p-md flex flex-col gap-sm flex-grow">
+<span class="bg-primary-container/20 text-primary-container px-sm py-xs rounded-full font-label-md text-label-md w-fit">Workshop</span>
+<h3 class="font-headline-md text-headline-md text-on-surface line-clamp-2">Youth Leadership Training</h3>
+<div class="flex items-center gap-xs text-on-surface-variant font-body-md text-body-md mt-auto pt-sm">
+<span class="material-symbols-outlined" style="font-size: 18px;">location_on</span>
+<span>Youth Center, Paro</span>
+</div>
+</div>
+</div>
+<!-- Event Card 3 -->
+<div class="bg-surface rounded-xl shadow-ambient shadow-ambient-hover overflow-hidden flex flex-col">
+<div class="h-48 relative bg-surface-container flex items-center justify-center">
+<img class="w-full h-full object-cover" data-alt="A vibrant outdoor market scene featuring young entrepreneurs setting up stalls with local crafts and organic produce. The scene is bustling with energy, lit by bright daylight. It conveys a sense of economic empowerment, community resilience, and active participation in local commerce." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDeW48VTWJ3QNdiSF19PL003N_3Ig7YpDHXm8b5wKiOKICMWJ0lbargiao77exVczu6GkNFCIHei7E00slhffure4iqTxjSufRHgRIkHPxRrR-OP0vlUII1K2o6Z9meFSAUUdcVkB4OVmFKLGv8gW2epag0O9X2PwKqUziUnyqwUDl2uVZrV3EV4I3nCzj7QKkolhQGRIkR9eAG74VY8o7PZA-ozkhv0_5dR5AVnYK476EgZ2IwolkvtcaPpAK3-_qDC_xEA2Q6MlA"/>
+<div class="absolute top-sm right-sm bg-surface px-sm py-xs rounded-md shadow-sm flex flex-col items-center">
+<span class="font-label-md text-label-md text-secondary">NOV</span>
+<span class="font-headline-md text-headline-md text-on-surface leading-none">05</span>
+</div>
+</div>
+<div class="p-md flex flex-col gap-sm flex-grow">
+<span class="bg-tertiary-container/20 text-tertiary-container px-sm py-xs rounded-full font-label-md text-label-md w-fit">Volunteer</span>
+<h3 class="font-headline-md text-headline-md text-on-surface line-clamp-2">Winter Relief Distribution</h3>
+<div class="flex items-center gap-xs text-on-surface-variant font-body-md text-body-md mt-auto pt-sm">
+<span class="material-symbols-outlined" style="font-size: 18px;">location_on</span>
+<span>Multiple Locations</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+</main>
+<!-- Footer -->
+<footer class="w-full py-xl px-margin-mobile md:px-margin-desktop flex flex-col md:flex-row justify-between items-center gap-md bg-surface-container-highest shadow-sm mt-auto">
+<div class="font-headline-lg text-headline-lg text-on-surface font-bold">
+            Hand On Support
+        </div>
+<div class="font-body-md text-body-md text-on-surface-variant text-center md:text-left">
+            © 2024 Hand On Support. Built for Bhutanese Youth.
+        </div>
+<div class="flex gap-md">
+<a class="font-label-md text-label-md text-on-surface-variant hover:text-secondary transition-colors opacity-80 hover:opacity-100" href="#">Contact</a>
+<a class="font-label-md text-label-md text-on-surface-variant hover:text-secondary transition-colors opacity-80 hover:opacity-100" href="#">Privacy</a>
+<a class="font-label-md text-label-md text-on-surface-variant hover:text-secondary transition-colors opacity-80 hover:opacity-100" href="#">Terms</a>
+<a class="font-label-md text-label-md text-on-surface-variant hover:text-secondary transition-colors opacity-80 hover:opacity-100" href="#">Support</a>
+</div>
+</footer>
+</body></html>

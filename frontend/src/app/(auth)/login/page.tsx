@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useLogin } from "@/lib/hooks/use-auth";
+import { claimRestoreAttempt, refreshSession } from "@/lib/session";
 
 const loginSchema = z.object({
   email: z.string().email("Enter a valid email address"),
@@ -31,11 +32,34 @@ function LoginFormFields() {
   const searchParams = useSearchParams();
   const redirectTo = searchParams.get("redirect") ?? undefined;
   const login = useLogin(redirectTo);
+  const [isRestoring, setIsRestoring] = useState(false);
+
+  // Middleware sends people here once the short-lived access token expires,
+  // even though they may still have a valid session. Renew it silently and
+  // carry on to the page they asked for instead of asking for a password.
+  useEffect(() => {
+    const isSafeInternalPath = !!redirectTo && /^\/(?![/\\])/.test(redirectTo);
+    if (!isSafeInternalPath || !claimRestoreAttempt()) return;
+    setIsRestoring(true);
+    void refreshSession().then((restored) => {
+      // Full navigation, so a redirect cached by the router isn't reused.
+      if (restored) window.location.replace(redirectTo);
+      else setIsRestoring(false);
+    });
+  }, [redirectTo]);
   const {
     register,
     handleSubmit,
     formState: { errors },
   } = useForm<LoginForm>({ resolver: zodResolver(loginSchema) });
+
+  if (isRestoring) {
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        Restoring your session…
+      </p>
+    );
+  }
 
   return (
     <Card className="w-full max-w-sm">

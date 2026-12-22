@@ -3,20 +3,28 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import ForbiddenError, NotFoundError
+from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.db.session import get_db
-from app.deps import CurrentUser, CurrentUserOptional, require_organizer_or_admin
+from app.deps import CurrentUser, CurrentUserOptional, require_admin, require_organizer_or_admin
 from app.models.enums import EventStatus, UserRole
 from app.repositories.address_repository import AddressRepository
 from app.repositories.event_repository import EventRepository
+from app.repositories.notification_repository import NotificationRepository
+from app.repositories.registration_repository import RegistrationRepository
 from app.schemas.event import EventCreate, EventDetail, EventPublic, EventUpdate
 from app.services.event_service import EventService
+from app.services.notification_service import NotificationService
 
 router = APIRouter(prefix="/events", tags=["events"])
 
 
 def get_event_service(db: AsyncSession = Depends(get_db)) -> EventService:
-    return EventService(EventRepository(db), address_repo=AddressRepository(db))
+    return EventService(
+        EventRepository(db),
+        RegistrationRepository(db),
+        NotificationService(NotificationRepository(db)),
+        address_repo=AddressRepository(db),
+    )
 
 
 @router.get("", response_model=list[EventPublic])
@@ -136,7 +144,7 @@ async def update_event(
 @router.delete(
     "/{event_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(require_organizer_or_admin)],
+    dependencies=[Depends(require_admin)],
 )
 async def delete_event(
     event_id: uuid.UUID,
@@ -150,4 +158,6 @@ async def delete_event(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message)
     except ForbiddenError as e:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=e.message)
+    except ConflictError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=e.message)
     await db.commit()

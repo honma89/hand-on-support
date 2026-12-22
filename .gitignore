@@ -24,3 +24,7 @@ npm-debug.log*
 # Locally-stored uploaded files (see backend/app/core/config.py UPLOAD_ROOT)
 backend/uploads/*
 !backend/uploads/.gitkeep
+
+# TypeScript build output
+*.tsbuildinfo
+frontend/next-env.d.ts

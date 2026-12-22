@@ -109,13 +109,26 @@ dashboard, leaderboard, notifications, admin dashboard) type-check and
 production-build cleanly against this API contract.
 
 ### Known gaps / next steps
-- Frontend: Badges catalog page, per-event attendance-marking UI for
-  organizers/admins, and the `/register/redeem` point-redemption UI are not
-  yet built (their backend endpoints exist and are fully tested).
-- No automated `pytest` suite yet — `scripts/smoke_test.py` is a manual
-  end-to-end script, not a CI-run test suite.
-- No route-level auth guarding/middleware on the frontend yet (pages assume
-  the visitor is logged in where relevant, but don't redirect unauthenticated
-  users away from `/dashboard` etc.).
-- `backend/.env` and `frontend/.env.local` are excluded from the zip —
-  copy from the `.example` files before running.
+- Admin/organizer event lists and the user list have no pagination or filters
+  (capped at 100 events / 200 users).
+- No point-redemption screen (the backend endpoint exists), no event delete
+  button, and no `docs/ROLES.md` yet.
+- Donations, announcements, documents, media, departments, recognitions,
+  activities and volunteer records are backend code only and not connected --
+  see `BACKEND_FIXES.md`.
+- No automated `pytest` suite. `backend/scripts/smoke_test.py` and
+  `backend/scripts/regression_test.py` are manual scripts; run them against a
+  disposable database (`pip install -r requirements-dev.txt` first).
+- The Docker setup runs development servers, not production builds.
+
+### Behaviour worth knowing
+- **Sessions:** access tokens last 15 minutes and are renewed automatically
+  (`frontend/src/lib/session.ts`) for as long as the refresh token is valid.
+- **Deleting events:** admins only, and only if nobody ever registered or
+  attended. Otherwise cancel the event, which keeps volunteers' history.
+- **Cancelling events:** registered and waitlisted volunteers get an in-app
+  notification.
+
+### Reference material
+- `docs/design/` -- original Stitch designs and project plan
+- `docs/archive/` -- handover notes from earlier versions

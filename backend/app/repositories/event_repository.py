@@ -1,8 +1,9 @@
 import uuid
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.attendance import Attendance
 from app.models.enums import EventStatus, RegistrationStatus
 from app.models.event import Event
 from app.models.event_registration import EventRegistration
@@ -116,6 +117,17 @@ class EventRepository:
                 break
 
         return matches[:limit]
+
+    async def has_participation(self, event_id: uuid.UUID) -> bool:
+        """True if anyone ever registered (even if since cancelled) or has attendance recorded."""
+        query = select(
+            or_(
+                exists().where(EventRegistration.event_id == event_id),
+                exists().where(Attendance.event_id == event_id),
+            )
+        )
+        result = await self.db.execute(query)
+        return bool(result.scalar_one())
 
     async def count_active_registrations(self, event_id: uuid.UUID) -> int:
         query = select(func.count()).select_from(EventRegistration).where(
