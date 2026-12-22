@@ -58,10 +58,31 @@ class EventService:
             limit=limit,
         )
 
-    async def get_event_detail(self, event_id: uuid.UUID) -> EventDetail:
+    async def _get_viewable(self, event_id: uuid.UUID, viewer: User | None) -> Event:
+        """
+        Loads an event the viewer may open. Drafts are reported as "not found"
+        so a link doesn't even confirm that they exist, except to:
+        - admins and the event's own organizer
+        - volunteers still signed up, since unpublishing keeps their spot and
+          they need the page to cancel it
+        """
         event = await self.event_repo.get_by_id(event_id)
-        if not event:
-            raise NotFoundError("Event not found.")
+        if event and (
+            event.status != EventStatus.DRAFT or await self._can_view_draft(event, viewer)
+        ):
+            return event
+        raise NotFoundError("Event not found.")
+
+    async def _can_view_draft(self, event: Event, viewer: User | None) -> bool:
+        if viewer is None:
+            return False
+        if viewer.role == UserRole.ADMIN or event.organizer_id == viewer.id:
+            return True
+        registration = await self.registration_repo.get_by_event_and_user(event.id, viewer.id)
+        return registration is not None and registration.status != RegistrationStatus.CANCELLED
+
+    async def get_event_detail(self, event_id: uuid.UUID, viewer: User | None) -> EventDetail:
+        event = await self._get_viewable(event_id, viewer)
 
         registered_count = await self.event_repo.count_active_registrations(event_id)
         spots_remaining = (
@@ -74,10 +95,10 @@ class EventService:
             spots_remaining=spots_remaining,
         )
 
-    async def get_similar_events(self, event_id: uuid.UUID, limit: int = 5) -> list[Event]:
-        event = await self.event_repo.get_by_id(event_id)
-        if not event:
-            raise NotFoundError("Event not found.")
+    async def get_similar_events(
+        self, event_id: uuid.UUID, viewer: User | None, limit: int = 5
+    ) -> list[Event]:
+        event = await self._get_viewable(event_id, viewer)
         return await self.event_repo.list_similar(event, limit=limit)
 
     async def get_events_near_me(self, user: User, limit: int = 20) -> list[Event]:
