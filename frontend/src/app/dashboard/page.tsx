@@ -62,7 +62,10 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        <div className="glass-card rounded-xl p-md flex items-center justify-between shadow-ambient shadow-ambient-hover transition-shadow">
+        <Link
+          href="/signups"
+          className="glass-card rounded-xl p-md flex items-center justify-between shadow-ambient shadow-ambient-hover transition-shadow"
+        >
           <div>
             <p className="font-label-md text-label-md text-on-surface-variant">Upcoming Events</p>
             <h3 className="font-headline-lg text-headline-lg text-secondary mt-xs">
@@ -72,7 +75,7 @@ export default function DashboardPage() {
           <div className="w-14 h-14 rounded-full bg-secondary-container/20 flex items-center justify-center">
             <span className="material-symbols-outlined text-secondary text-3xl">event</span>
           </div>
-        </div>
+        </Link>
 
         <div className="glass-card rounded-xl p-md flex items-center justify-between shadow-ambient shadow-ambient-hover transition-shadow">
           <div>

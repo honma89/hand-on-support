@@ -8,8 +8,10 @@ import { useUnreadNotificationCount } from "@/lib/hooks/use-rewards";
 
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
+  { href: "/signups", label: "My Sign-ups", icon: "event_available" },
   { href: "/leaderboard", label: "Leaderboard", icon: "military_tech" },
   { href: "/notifications", label: "Notifications", icon: "notifications" },
+  { href: "/profile", label: "My Profile", icon: "person" },
   { href: "/organization", label: "Organization", icon: "account_tree" },
   { href: "/wellbeing", label: "Wellbeing", icon: "self_improvement" },
 ];

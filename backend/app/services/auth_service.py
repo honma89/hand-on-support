@@ -1,7 +1,13 @@
+import uuid
 from datetime import datetime, timedelta, timezone
 
 from app.core.config import get_settings
-from app.core.exceptions import ConflictError, TooManyAttemptsError, UnauthorizedError
+from app.core.exceptions import (
+    ConflictError,
+    TooManyAttemptsError,
+    UnauthorizedError,
+    ValidationError,
+)
 from app.core.security import (
     TokenType,
     create_access_token,
@@ -49,13 +55,31 @@ class AuthService:
         )
         return await self.user_repo.create(user)
 
-    async def authenticate(self, email: str, password: str) -> User:
+    async def _claim_attempt(self, email: str) -> None:
+        """Counts a password guess; raises once there have been too many."""
         window = timedelta(minutes=settings.LOGIN_WINDOW_MINUTES)
         if not await self.attempt_repo.claim(email, settings.LOGIN_MAX_ATTEMPTS, window):
             raise TooManyAttemptsError(
-                "Too many failed logins for this email. "
+                "Too many wrong passwords for this email. "
                 f"Please try again in {settings.LOGIN_WINDOW_MINUTES} minutes."
             )
+
+    async def change_password(
+        self, user: User, current: str, new: str, keep_session_id: uuid.UUID | None
+    ) -> None:
+        """Changes the password and logs out the user's other devices."""
+        # Limited like logins, so a borrowed session can't be used to guess it.
+        await self._claim_attempt(user.email)
+        if not verify_password(current, user.hashed_password):
+            raise ValidationError("Your current password isn't right.")
+        await self.attempt_repo.clear(user.email)
+        if new == current:
+            raise ValidationError("Choose a password that's different from your current one.")
+        user.hashed_password = hash_password(new)
+        await self.session_repo.end_others(user.id, keep=keep_session_id)
+
+    async def authenticate(self, email: str, password: str) -> User:
+        await self._claim_attempt(email)
         user = await self.user_repo.get_by_email(email)
         if not user or not verify_password(password, user.hashed_password):
             raise UnauthorizedError("Invalid email or password.")
