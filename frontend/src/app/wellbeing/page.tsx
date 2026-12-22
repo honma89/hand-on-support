@@ -1,12 +1,18 @@
-const wellbeingCards = [
+// Cards without an href are programs that can't be requested online yet.
+const wellbeingCards: {
+  title: string;
+  icon: string;
+  desc: string;
+  image: string;
+  cta?: string;
+  href?: string;
+}[] = [
   {
     title: "Spiritual Guidance",
     icon: "self_improvement",
     desc: "Connect with monastic mentors and quiet reflection spaces to find calm and perspective between volunteer shifts.",
     image:
       "https://images.unsplash.com/photo-1716783184813-e34403516ada?w=1000&q=80&auto=format&fit=crop",
-    cta: "Request a session",
-    href: "/wellbeing/spiritual-guidance",
   },
   {
     title: "Group Hiking",
@@ -15,7 +21,7 @@ const wellbeingCards = [
     image:
       "https://images.unsplash.com/photo-1689825422854-8e3083c2fb82?w=1000&q=80&auto=format&fit=crop",
     cta: "See upcoming hikes",
-    href: "/events?category=hiking",
+    href: "/events?q=hiking",
   },
   {
     title: "Mental Wellness",
@@ -23,8 +29,6 @@ const wellbeingCards = [
     desc: "Confidential counseling, guided breathing exercises, and peer support circles for volunteers who need someone to talk to.",
     image:
       "https://images.unsplash.com/photo-1506126613408-eca07ce68773?w=1000&q=80&auto=format&fit=crop",
-    cta: "Get support",
-    href: "/wellbeing/mental-wellness",
   },
 ];
 
@@ -67,24 +71,26 @@ export default function WellbeingPage() {
                 <p className="font-body-md text-sm text-on-surface-variant mb-md flex-1">
                   {card.desc}
                 </p>
-                <a
-                  href={card.href}
-                  className="btn-primary rounded-full px-md py-sm text-center font-label-md text-label-md inline-flex items-center justify-center gap-xs"
-                >
-                  {card.cta}
-                  <span className="material-symbols-outlined text-lg">arrow_forward</span>
-                </a>
+                {card.href ? (
+                  <a
+                    href={card.href}
+                    className="btn-primary rounded-full px-md py-sm text-center font-label-md text-label-md inline-flex items-center justify-center gap-xs"
+                  >
+                    {card.cta}
+                    <span className="material-symbols-outlined text-lg">arrow_forward</span>
+                  </a>
+                ) : (
+                  <p className="py-sm text-center font-label-md text-label-md text-on-surface-variant">
+                    Coming soon
+                  </p>
+                )}
               </div>
             </div>
           ))}
         </div>
 
         <p className="text-center font-body-md text-sm text-on-surface-variant mt-xl">
-          Need something not listed here?{" "}
-          <a href="/notifications" className="text-primary font-semibold hover:underline">
-            Reach out to your program coordinator
-          </a>
-          .
+          Need something not listed here? Talk to your program coordinator.
         </p>
       </div>
     </main>

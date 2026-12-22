@@ -27,7 +27,7 @@ const STATUS_CONFIG: Record<EventStatus, { label: string; className: string; ico
   completed: {
     label: "Completed",
     icon: "task_alt",
-    className: "bg-secondary-container text-secondary-foreground",
+    className: "bg-secondary-container text-on-secondary-container",
   },
 };
 

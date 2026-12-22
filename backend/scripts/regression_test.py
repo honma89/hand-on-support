@@ -1,7 +1,7 @@
 """
 Manual regression checks for session refresh, event visibility, deletion
 rules, cancellation notices, list paging, privacy, points, attendance,
-overcrowding, login limits, logout and input checks. Like smoke_test.py it writes test rows, so run it
+overcrowding, waitlists, login limits, logout, input checks and accounts. Like smoke_test.py it writes test rows, so run it
 against a disposable database only:
 
     pip install -r requirements-dev.txt
@@ -148,6 +148,137 @@ async def check_points_and_attendance(
 
     for client in (volunteer, stranger):
         await client.aclose()
+
+
+async def notices(client: httpx.AsyncClient, title: str) -> int:
+    items = (await client.get(f"{API}/notifications")).json()
+    return sum(title in n["title"] for n in items)
+
+
+async def check_event_changes(organizer: httpx.AsyncClient) -> None:
+    a, b, c, d = [await make_user() for _ in range(4)]
+    event = await make_event(organizer, capacity=1, location_detail="Clock Tower")
+
+    async def statuses() -> list[str]:
+        out = []
+        for person in (a, b, c, d):
+            mine = (await person.get(f"{API}/registrations/me")).json()
+            out += [r["status"] for r in mine if r["event_id"] == event]
+        return out
+
+    for person in (a, b, c, d):
+        await expect(person, "POST", f"/events/{event}/register", 201)
+    assert await statuses() == ["registered", "waitlisted", "waitlisted", "waitlisted"]
+    # b gives up their place and comes back: now behind c and d
+    await expect(b, "DELETE", f"/events/{event}/register", 200)
+    await expect(b, "POST", f"/events/{event}/register", 201)
+    await expect(organizer, "PATCH", f"/events/{event}", 200, json={"capacity": 2})
+    assert await statuses() == ["registered", "waitlisted", "registered", "waitlisted"]
+    # Fewer seats never removes anyone, and leaving doesn't refill an overfull event
+    await expect(organizer, "PATCH", f"/events/{event}", 200, json={"capacity": 1})
+    await expect(a, "DELETE", f"/events/{event}/register", 200)
+    assert await statuses() == ["cancelled", "waitlisted", "registered", "waitlisted"]
+    await expect(organizer, "PATCH", f"/events/{event}", 200, json={"capacity": None})
+    assert await statuses() == ["cancelled", "registered", "registered", "registered"]
+    assert [await notices(p, "off the waitlist") for p in (a, b, c, d)] == [0, 1, 1, 1]
+    print("OK the waitlist moves up in order when seats are added")
+
+    changed = "Event details changed"
+    for same in (
+        {"title": "New name"},
+        {"start_datetime": "2030-01-01T15:00:00+06:00", "location_detail": "Clock Tower"},
+    ):
+        await expect(organizer, "PATCH", f"/events/{event}", 200, json=same)
+    assert await notices(b, changed) == 0
+    move = {"start_datetime": "2030-01-01T10:00:00Z", "dzongkhag": "Paro"}
+    await expect(organizer, "PATCH", f"/events/{event}", 200, json=move)
+    assert [await notices(p, changed) for p in (a, b)] == [0, 1]
+    message = (await b.get(f"{API}/notifications")).json()[0]["message"]
+    assert "01 January 2030 at 16:00 (Bhutan time) in Clock Tower, Paro" in message, message
+    # Moved and cancelled at once: only the cancellation matters
+    both = {"dzongkhag": "Haa", "status": "cancelled"}
+    await expect(organizer, "PATCH", f"/events/{event}", 200, json=both)
+    assert await notices(b, changed) == 1 and await notices(b, "Event cancelled") == 1
+    print("OK volunteers are told when the time or place changes")
+
+    tag = uuid.uuid4().hex
+    ids = [
+        await make_event(organizer, title=f"{tag} 50% off", **under_way()),
+        await make_event(organizer, title=f"{tag} 500 trees"),
+    ]
+    assert await listed(organizer, f"{tag} 50%") == {ids[0]}
+    r = await organizer.get(f"{API}/events", params={"q": tag, "sort_by": "latest"})
+    assert [e["id"] for e in r.json()] == ids[::-1]
+    print("OK event search matches % literally and can list the latest first")
+    for person in (a, b, c, d):
+        await person.aclose()
+
+
+async def check_accounts(admin: httpx.AsyncClient, organizer: httpx.AsyncClient) -> None:
+    client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+    name = f"mixed_{uuid.uuid4().hex[:8]}"
+    account = {"password": "TestPass123", "full_name": "Test Mixed"}
+    r = await client.post(f"{API}/auth/register", json={**account, "email": f"{name}@Example.com"})
+    assert r.status_code == 201 and r.json()["user"]["email"] == f"{name}@example.com", r.text
+    person_id = r.json()["user"]["id"]
+    again = {**account, "email": f"{name.upper()}@example.com"}
+    await expect(client, "POST", "/auth/register", 409, json=again)
+    await expect(client, "POST", "/auth/login", 200, json=again)
+    # Accounts created before this rule keep working
+    async with AsyncSessionLocal() as session:
+        await session.execute(
+            update(User)
+            .where(User.id == uuid.UUID(person_id))
+            .values(email=f"{name.upper()}@example.com")
+        )
+        await session.commit()
+    await expect(client, "POST", "/auth/login", 200, json={**account, "email": f"{name}@example.com"})
+    await expect(client, "POST", "/auth/register", 409, json={**account, "email": f"{name}@example.com"})
+    print("OK email addresses ignore capital letters")
+
+    bonus = {"user_id": person_id, "amount": 2_000_000, "description": "Test"}
+    await expect(admin, "POST", "/points/adjust", 201, json=bonus)
+    top = (await client.get(f"{API}/leaderboard")).json()
+    assert top[0]["user_id"] == person_id, top[0]
+    await expect(admin, "PUT", f"/users/{person_id}", 200, json={"is_active": False})
+    top = (await organizer.get(f"{API}/leaderboard")).json()
+    assert person_id not in {e["user_id"] for e in top}
+    assert [e["rank"] for e in top] == list(range(1, len(top) + 1))
+    print("OK deactivated people leave the leaderboard")
+
+    # Only this run's admins, so leftovers from earlier runs don't matter
+    second = await make_user(UserRole.ADMIN)
+    pair = {await user_id(admin): admin, await user_id(second): second}
+    async with AsyncSessionLocal() as session:
+        await session.execute(
+            update(User)
+            .where(User.role == UserRole.ADMIN, User.id.not_in(map(uuid.UUID, pair)))
+            .values(role=UserRole.VOLUNTEER)
+        )
+        await session.commit()
+    (first_id, one), (second_id, two) = pair.items()
+    results = await asyncio.gather(
+        one.put(f"{API}/users/{second_id}", json={"role": "volunteer"}),
+        two.put(f"{API}/users/{first_id}", json={"is_active": False}),
+    )
+    codes = sorted(r.status_code for r in results)
+    assert codes in ([200, 409], [200, 403], [200, 401]), codes
+    async with AsyncSessionLocal() as session:
+        await session.execute(
+            update(User)
+            .where(User.id == uuid.UUID(first_id))
+            .values(role=UserRole.ADMIN, is_active=True)
+        )
+        await session.execute(
+            update(User).where(User.id == uuid.UUID(second_id)).values(role=UserRole.VOLUNTEER)
+        )
+        await session.commit()
+    for change in ({"role": "organizer"}, {"is_active": False}):
+        await expect(admin, "PUT", f"/users/{first_id}", 409, json=change)
+    await expect(admin, "PUT", f"/users/{first_id}", 200, json={"full_name": "Still Admin"})
+    print("OK there is always at least one active admin")
+    for c in (client, second):
+        await c.aclose()
 
 
 async def check_simultaneous_requests(
@@ -452,8 +583,10 @@ async def main() -> None:
 
     await check_points_and_attendance(admin, organizer)
     await check_simultaneous_requests(admin, organizer)
+    await check_event_changes(organizer)
     await check_login_and_logout()
     await check_input(admin, organizer)
+    await check_accounts(admin, organizer)
 
     for client in (admin, organizer, other, anonymous, registered, waitlisted, withdrawn):
         await client.aclose()

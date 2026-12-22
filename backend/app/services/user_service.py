@@ -1,6 +1,6 @@
 import uuid
 
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import ConflictError, NotFoundError
 from app.models.enums import UserRole
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
@@ -24,6 +24,9 @@ class UserService:
 
     async def admin_update_user(self, user_id: uuid.UUID, data: AdminUserUpdate) -> User:
         user = await self.get_by_id_or_raise(user_id)
+        stays_admin = data.role in (None, UserRole.ADMIN) and data.is_active is not False
+        if not stays_admin and await self.user_repo.lock_active_admin_ids() == {user_id}:
+            raise ConflictError("This is the only active admin. Make someone else an admin first.")
         for field, value in data.model_dump(exclude_unset=True).items():
             setattr(user, field, value)
         return await self.user_repo.save(user)

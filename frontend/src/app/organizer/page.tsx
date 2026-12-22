@@ -187,7 +187,7 @@ function MyEvents({ userId }: { userId: string | undefined }) {
               </div>
               {/* Manage controls only ever render here: this list is limited
                   to the current user's own events. */}
-              <div className="flex shrink-0 flex-wrap items-center gap-xs">
+              <div className="flex flex-wrap items-center gap-xs">
                 <MyEventStatusControls event={event} />
                 <Link
                   href={`/organizer/events/${event.id}/attendance`}

@@ -70,7 +70,7 @@ select {
 
 .btn-primary {
   background-color: rgb(var(--primary-container));
-  color: rgb(var(--primary-foreground));
+  color: theme("colors.on-primary-fixed-variant");
   transition: all 500ms ease;
 }
 

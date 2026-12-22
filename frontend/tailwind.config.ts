@@ -6,6 +6,8 @@ const config: Config = {
     "./src/pages/**/*.{ts,tsx}",
     "./src/components/**/*.{ts,tsx}",
     "./src/app/**/*.{ts,tsx}",
+    // Class names also live here, e.g. the category gradients in constants.
+    "./src/lib/**/*.{ts,tsx}",
   ],
   theme: {
     container: {
@@ -75,6 +77,10 @@ const config: Config = {
         "inverse-surface": "#2f3131",
         "inverse-on-surface": "#f1f1f1",
         "inverse-primary": "#f1c100",
+        // The names the ui/ components use for error and hint text.
+        destructive: "#ba1a1a",
+        "destructive-foreground": "#ffffff",
+        "muted-foreground": "#4e4632",
         error: "#ba1a1a",
         "on-error": "#ffffff",
         "error-container": "#ffdad6",

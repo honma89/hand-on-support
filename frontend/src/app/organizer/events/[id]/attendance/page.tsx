@@ -3,7 +3,7 @@
 import { use, useState } from "react";
 import Link from "next/link";
 import { useEvent } from "@/lib/hooks/use-events";
-import { useEventRegistrations, useMarkBulkAttendance } from "@/lib/hooks/use-events";
+import { useEventAttendance, useEventRegistrations, useMarkBulkAttendance } from "@/lib/hooks/use-events";
 import { useCurrentUser } from "@/lib/hooks/use-auth";
 import { getErrorMessage } from "@/lib/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -12,24 +12,36 @@ import type { AttendanceStatus } from "@/lib/types";
 export default function EventAttendancePage({ params }: { params: Promise<{ id: string }> }) {
   const { id: eventId } = use(params);
   const { data: event } = useEvent(eventId);
-  const { data: registrations, isLoading, isError } = useEventRegistrations(eventId);
+  const registrationsQuery = useEventRegistrations(eventId);
+  const attendanceQuery = useEventAttendance(eventId);
+  const registrations = registrationsQuery.data;
+  const isLoading = registrationsQuery.isLoading || attendanceQuery.isLoading;
+  const isError = registrationsQuery.isError || attendanceQuery.isError;
   const { data: currentUser } = useCurrentUser();
   const markAttendance = useMarkBulkAttendance(eventId);
 
+  const saved = new Map(attendanceQuery.data?.map((a) => [a.user_id, a.status]));
+  // Changes not saved yet; anyone else shows their saved attendance.
   const [marks, setMarks] = useState<Record<string, AttendanceStatus>>({});
 
-  const setMark = (userId: string, status: AttendanceStatus) =>
-    setMarks((prev) => ({ ...prev, [userId]: status }));
+  const setMark = (userId: string, status: AttendanceStatus) => {
+    markAttendance.reset(); // the last "saved" message no longer applies
+    setMarks(({ [userId]: _previous, ...others }) =>
+      saved.get(userId) === status ? others : { ...others, [userId]: status },
+    );
+  };
 
   const handleSave = () => {
     const records = Object.entries(marks).map(([user_id, status]) => ({ user_id, status }));
     if (records.length === 0) return;
-    markAttendance.mutate(records);
+    markAttendance.mutate(records, { onSuccess: () => setMarks({}) });
   };
 
   const notStarted = !!event && new Date(event.start_datetime) > new Date();
 
-  const registeredOnly = registrations?.filter((r) => r.status === "registered") ?? [];
+  // People already marked stay listed even if they withdrew, so mistakes can be corrected.
+  const participants =
+    registrations?.filter((r) => r.status === "registered" || saved.has(r.user_id)) ?? [];
 
   return (
     <main className="min-h-screen bg-background px-margin-mobile md:px-margin-desktop py-xl">
@@ -62,13 +74,13 @@ export default function EventAttendancePage({ params }: { params: Promise<{ id: 
             Could not load registrants for this event. You may only manage events you organize.
           </p>
         )}
-        {registrations && registeredOnly.length === 0 && (
+        {!isLoading && !isError && participants.length === 0 && (
           <p className="text-on-surface-variant font-body-md text-body-md">
             No registered volunteers for this event yet.
           </p>
         )}
 
-        {registeredOnly.length > 0 && (
+        {!isLoading && !isError && participants.length > 0 && (
           <div className="glass-card rounded-xl p-md shadow-ambient overflow-x-auto mb-md">
             <table className="w-full text-left">
               <thead>
@@ -82,8 +94,8 @@ export default function EventAttendancePage({ params }: { params: Promise<{ id: 
                 </tr>
               </thead>
               <tbody>
-                {registeredOnly.map((reg) => {
-                  const current = marks[reg.user_id];
+                {participants.map((reg) => {
+                  const current = marks[reg.user_id] ?? saved.get(reg.user_id);
                   return (
                     <tr key={reg.id} className="border-b border-outline/20 last:border-0">
                       <td className="py-sm pr-md">
@@ -105,8 +117,9 @@ export default function EventAttendancePage({ params }: { params: Promise<{ id: 
                             <Button
                               type="button"
                               size="sm"
-                              disabled={notStarted}
+                              disabled={notStarted || markAttendance.isPending}
                               variant={current === "present" ? "default" : "outline"}
+                            aria-pressed={current === "present"}
                               onClick={() => setMark(reg.user_id, "present")}
                             >
                               Present
@@ -114,8 +127,9 @@ export default function EventAttendancePage({ params }: { params: Promise<{ id: 
                             <Button
                               type="button"
                               size="sm"
-                              disabled={notStarted}
+                              disabled={notStarted || markAttendance.isPending}
                               variant={current === "absent" ? "destructive" : "outline"}
+                            aria-pressed={current === "absent"}
                               onClick={() => setMark(reg.user_id, "absent")}
                             >
                               Absent
@@ -131,7 +145,7 @@ export default function EventAttendancePage({ params }: { params: Promise<{ id: 
           </div>
         )}
 
-        {registeredOnly.length > 0 && (
+        {!isLoading && !isError && participants.length > 0 && (
           <div className="flex items-center gap-sm">
             <Button
               onClick={handleSave}

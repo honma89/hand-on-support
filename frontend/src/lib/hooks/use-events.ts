@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { apiClient } from "@/lib/api-client";
 import { fetchPage } from "@/lib/pagination";
 import type {
+  AttendancePublic,
   AttendanceStatus,
   EventDetail,
   EventPublic,
@@ -45,6 +46,7 @@ export interface EventListFilters {
   dzongkhag?: string;
   upcoming_only?: boolean;
   organizer_id?: string;
+  sort_by?: "soonest" | "latest";
   /** Leave out the current user's own events. */
   exclude_own?: boolean;
 }
@@ -142,6 +144,16 @@ export function useEventRegistrations(eventId: string) {
   });
 }
 
+/** Attendance saved so far, for the event's organizer and admins. */
+export function useEventAttendance(eventId: string) {
+  return useQuery({
+    queryKey: ["events", eventId, "attendance"],
+    queryFn: async () =>
+      (await apiClient.get<AttendancePublic[]>(`/events/${eventId}/attendance`)).data,
+    enabled: !!eventId,
+  });
+}
+
 export function useMarkBulkAttendance(eventId: string) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -150,8 +162,9 @@ export function useMarkBulkAttendance(eventId: string) {
         await apiClient.post(`/events/${eventId}/attendance/bulk`, { records })
       ).data,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["events", eventId] });
       queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] });
+      // Returned so "saving" lasts until the page has the new attendance.
+      return queryClient.invalidateQueries({ queryKey: ["events", eventId] });
     },
   });
 }

@@ -74,7 +74,7 @@ export default function HomePage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="rounded-3xl bg-primary-container p-6 text-on-primary-container shadow-ambient">
                   <h3 className="text-xl font-semibold">Unity</h3>
-                  <p className="mt-2 text-sm leading-7 text-primary-fixed">Building strong, resilient community networks across regions.</p>
+                  <p className="mt-2 text-sm leading-7">Building strong, resilient community networks across regions.</p>
                 </div>
                 <div className="rounded-3xl bg-surface p-6 shadow-ambient">
                   <h3 className="text-xl font-semibold text-on-surface">Compassion</h3>
@@ -95,7 +95,7 @@ export default function HomePage() {
                 Get involved in local campaigns and volunteer opportunities.
               </p>
             </div>
-            <a href="/events" className="font-semibold text-primary transition hover:text-primary-fixed">
+            <a href="/events" className="font-semibold text-primary hover:underline">
               View Full Calendar →
             </a>
           </div>

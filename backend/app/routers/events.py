@@ -38,7 +38,7 @@ async def list_events(
     organizer_id: uuid.UUID | None = None,
     exclude_own: bool = Query(default=False, description="Leave out the caller's own events"),
     q: str | None = Query(default=None, description="Keyword search across title/description/category"),
-    sort_by: str = Query(default="soonest", pattern="^(soonest|popular|newest)$"),
+    sort_by: str = Query(default="soonest", pattern="^(soonest|latest|popular|newest)$"),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
     service: EventService = Depends(get_event_service),

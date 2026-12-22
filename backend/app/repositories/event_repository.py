@@ -80,12 +80,12 @@ class EventRepository:
         if exclude_organizer_id:
             query = query.where(Event.organizer_id != exclude_organizer_id)
         if q:
-            like = f"%{q}%"
+            # autoescape: "%" and "_" in a search must match literally.
             query = query.where(
                 or_(
-                    Event.title.ilike(like),
-                    Event.description.ilike(like),
-                    Event.category.ilike(like),
+                    Event.title.icontains(q, autoescape=True),
+                    Event.description.icontains(q, autoescape=True),
+                    Event.category.icontains(q, autoescape=True),
                 )
             )
         return query
@@ -120,6 +120,8 @@ class EventRepository:
             query = query.order_by(registered_count.desc(), Event.start_datetime.asc())
         elif sort_by == "newest":
             query = query.order_by(Event.created_at.desc())
+        elif sort_by == "latest":
+            query = query.order_by(Event.start_datetime.desc())
         else:  # "soonest" (default)
             query = query.order_by(Event.start_datetime.asc())
 
