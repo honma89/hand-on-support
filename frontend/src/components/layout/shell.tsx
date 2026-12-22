@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { Navbar } from "./navbar";
 import { SideNav } from "./side-nav";
 
-const APP_ROUTES = ["/dashboard", "/leaderboard", "/notifications", "/admin", "/organization", "/wellbeing"];
+const APP_ROUTES = ["/dashboard", "/signups", "/leaderboard", "/notifications", "/profile", "/admin", "/organization", "/wellbeing"];
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

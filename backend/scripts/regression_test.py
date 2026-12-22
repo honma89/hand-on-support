@@ -194,12 +194,33 @@ async def check_event_changes(organizer: httpx.AsyncClient) -> None:
     await expect(organizer, "PATCH", f"/events/{event}", 200, json=move)
     assert [await notices(p, changed) for p in (a, b)] == [0, 1]
     message = (await b.get(f"{API}/notifications")).json()[0]["message"]
-    assert "01 January 2030 at 16:00 (Bhutan time) in Clock Tower, Paro" in message, message
+    assert "01 January 2030 at 16:00 to 18:00 (Bhutan time) in Clock Tower, Paro" in message, message
     # Moved and cancelled at once: only the cancellation matters
     both = {"dzongkhag": "Haa", "status": "cancelled"}
     await expect(organizer, "PATCH", f"/events/{event}", 200, json=both)
     assert await notices(b, changed) == 1 and await notices(b, "Event cancelled") == 1
     print("OK volunteers are told when the time or place changes")
+
+    done = {"status": "completed"}
+    for status in ("completed", "cancelled"):
+        new = {
+            "title": "Test event", "description": "Test", "category": "Other",
+            "dzongkhag": "Paro", "status": status, **under_way(),
+        }
+        await expect(organizer, "POST", "/events", 422, json=new)
+    future = await make_event(organizer)
+    await expect(organizer, "PATCH", f"/events/{future}", 409, json=done)
+    draft = await make_event(organizer, status="draft", **under_way())
+    await expect(organizer, "PATCH", f"/events/{draft}", 409, json=done)
+    current = await make_event(organizer, **under_way())
+    await expect(a, "POST", f"/events/{current}/register", 201)
+    await expect(organizer, "PATCH", f"/events/{current}", 200, json=done)
+    await expect(b, "POST", f"/events/{current}/register", 409)
+    present = {"user_id": await user_id(a), "status": "present"}
+    await expect(organizer, "POST", f"/events/{current}/attendance", 201, json=present)
+    for status, code in (("cancelled", 409), ("draft", 409), ("published", 200)):
+        await expect(organizer, "PATCH", f"/events/{current}", code, json={"status": status})
+    print("OK only events that took place can be completed")
 
     tag = uuid.uuid4().hex
     ids = [
@@ -394,7 +415,30 @@ async def check_login_and_logout() -> None:
     await expect(phone, "GET", "/auth/me", 200)  # other devices stay logged in
     print("OK logging out ends that session everywhere, and only that one")
 
-    for client in (person, guesser, phone, copy):
+    laptop = new_client()
+    await expect(laptop, "POST", "/auth/login", 200, json=creds)
+    change = {"current_password": "TestPass123", "new_password": "NewPass456"}
+    await expect(anonymous := new_client(), "POST", "/auth/change-password", 401, json=change)
+    for bad, code in (
+        ({"current_password": "not-the-password"}, 400),
+        ({"new_password": "TestPass123"}, 400),
+        ({"new_password": "short"}, 422),
+    ):
+        await expect(phone, "POST", "/auth/change-password", code, json={**change, **bad})
+    await expect(laptop, "GET", "/auth/me", 200)  # failed changes log nobody out
+    await expect(phone, "POST", "/auth/change-password", 204, json=change)
+    await expect(phone, "GET", "/auth/me", 200)
+    await expect(phone, "POST", "/auth/refresh", 200)
+    await expect(laptop, "GET", "/auth/me", 401)
+    await expect(laptop, "POST", "/auth/refresh", 401)
+    await expect(laptop, "POST", "/auth/login", 401, json=creds)
+    await expect(laptop, "POST", "/auth/login", 200, json={**creds, "password": "NewPass456"})
+    wrong_change = {**change, "current_password": "guess"}
+    for code in [400] * 10 + [429]:
+        await expect(phone, "POST", "/auth/change-password", code, json=wrong_change)
+    print("OK changing the password logs out other devices and can't be used to guess it")
+
+    for client in (person, guesser, phone, copy, laptop, anonymous):
         await client.aclose()
 
 

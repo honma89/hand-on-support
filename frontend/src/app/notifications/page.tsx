@@ -1,10 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { apiClient } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { useMyNotifications } from "@/lib/hooks/use-rewards";
+import { toast } from "@/lib/hooks/use-toast";
+import type { NotificationItem } from "@/lib/types";
+
+/** Where a notification leads: badges to the dashboard, the rest to their event. */
+function linkFor(n: NotificationItem): string {
+  if (n.type === "badge_earned" || !n.related_entity_id) return "/dashboard";
+  return `/events/${n.related_entity_id}`;
+}
 
 function timeAgo(iso: string) {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -20,12 +29,17 @@ export default function NotificationsPage() {
   const queryClient = useQueryClient();
 
   const markAllRead = async () => {
-    await apiClient.post("/notifications/read-all");
+    try {
+      await apiClient.post("/notifications/read-all");
+    } catch (error) {
+      toast.error(error);
+    }
     queryClient.invalidateQueries({ queryKey: ["notifications"] });
   };
 
   const markRead = async (id: string) => {
-    await apiClient.post(`/notifications/${id}/read`);
+    // Opening the page matters more, so a failure just leaves it unread.
+    await apiClient.post(`/notifications/${id}/read`).catch(() => {});
     queryClient.invalidateQueries({ queryKey: ["notifications"] });
   };
 
@@ -45,13 +59,16 @@ export default function NotificationsPage() {
 
         <div className="space-y-sm">
           {notifications?.map((n) => (
-            <div
+            <Link
               key={n.id}
+              href={linkFor(n)}
               className={cn(
-                "glass-card rounded-xl p-md cursor-pointer flex items-start gap-sm shadow-ambient",
+                "glass-card rounded-xl p-md flex items-start gap-sm shadow-ambient",
                 !n.is_read && "border-l-4 border-primary-container",
               )}
-              onClick={() => !n.is_read && markRead(n.id)}
+              onClick={() => {
+                if (!n.is_read) void markRead(n.id);
+              }}
             >
               <span
                 className={cn(
@@ -66,7 +83,7 @@ export default function NotificationsPage() {
                 <p className="font-body-md text-body-md text-on-surface-variant">{n.message}</p>
                 <p className="font-body-md text-xs text-on-surface-variant mt-xs">{timeAgo(n.created_at)}</p>
               </div>
-            </div>
+            </Link>
           ))}
           {notifications && notifications.length === 0 && (
             <p className="font-body-md text-body-md text-on-surface-variant">You&apos;re all caught up.</p>

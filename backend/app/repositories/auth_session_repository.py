@@ -43,5 +43,12 @@ class AuthSessionRepository:
         )
         return result.scalar_one_or_none() is not None
 
+    async def end_others(self, user_id: uuid.UUID, keep: uuid.UUID | None) -> None:
+        """Ends all of a user's sessions, except the one to keep if there is one."""
+        query = delete(AuthSession).where(AuthSession.user_id == user_id)
+        if keep:
+            query = query.where(AuthSession.id != keep)
+        await self.db.execute(query)
+
     async def end(self, session_id: uuid.UUID) -> None:
         await self.db.execute(delete(AuthSession).where(AuthSession.id == session_id))

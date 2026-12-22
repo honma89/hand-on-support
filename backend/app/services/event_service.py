@@ -43,6 +43,16 @@ class EventService:
         raise ForbiddenError("You do not have permission to manage this event.")
 
     @staticmethod
+    def _assert_can_change_status(event: Event, old: EventStatus) -> None:
+        if event.status == EventStatus.COMPLETED:
+            if old != EventStatus.PUBLISHED:
+                raise ConflictError("Only a published event can be marked as completed.")
+            if event.start_datetime > datetime.now(timezone.utc):
+                raise ConflictError("This event hasn't started yet.")
+        elif old == EventStatus.COMPLETED and event.status != EventStatus.PUBLISHED:
+            raise ConflictError("A completed event can't be cancelled or moved back to draft.")
+
+    @staticmethod
     def _assert_valid_dates(start: datetime, end: datetime) -> None:
         if end <= start:
             raise ValidationError("The event must end after it starts.")
@@ -133,10 +143,13 @@ class EventService:
         if was_cancelled and changes.get("status", event.status) != EventStatus.CANCELLED:
             raise ConflictError("A cancelled event can't be reopened. Create a new one instead.")
         before = _time_and_place(event)
+        old_status = event.status
         for field, value in changes.items():
             setattr(event, field, value)
         if changes.keys() & {"start_datetime", "end_datetime"}:
             self._assert_valid_dates(event.start_datetime, event.end_datetime)
+        if event.status != old_status:
+            self._assert_can_change_status(event, old_status)
 
         event = await self.event_repo.save(event)
         if event.status == EventStatus.CANCELLED and not was_cancelled:
@@ -153,13 +166,15 @@ class EventService:
             and event.status in (EventStatus.DRAFT, EventStatus.PUBLISHED)
         ):
             start = event.start_datetime.astimezone(BHUTAN_TIME)
+            end = event.end_datetime.astimezone(BHUTAN_TIME)
+            until = f"{end:%H:%M}" if end.date() == start.date() else f"{end:%d %B %Y at %H:%M}"
             place = ", ".join(filter(None, (event.location_detail, event.dzongkhag)))
             await self._notify_participants(
                 event,
                 NotificationType.GENERAL,
                 "Event details changed",
-                f'"{event.title}" has a new time or place. It now starts on '
-                f"{start:%d %B %Y at %H:%M} (Bhutan time) in {place}.",
+                f'"{event.title}" has a new time or place: '
+                f"{start:%d %B %Y at %H:%M} to {until} (Bhutan time) in {place}.",
             )
         # A higher capacity may have made room.
         await self.waitlist.fill_free_spots(event)

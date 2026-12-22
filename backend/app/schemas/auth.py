@@ -5,10 +5,14 @@ from pydantic import BaseModel, EmailStr, Field, StringConstraints
 from app.schemas.user import UserPublic
 
 
+# bcrypt can't store the invisible NUL character.
+NewPassword = Annotated[str, Field(min_length=8, max_length=128, pattern=r"^[^\x00]*$")]
+ExistingPassword = Annotated[str, Field(max_length=128, pattern=r"^[^\x00]*$")]
+
+
 class RegisterRequest(BaseModel):
     email: EmailStr
-    # bcrypt can't store the invisible NUL character.
-    password: str = Field(min_length=8, max_length=128, pattern=r"^[^\x00]*$")
+    password: NewPassword
     full_name: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=2, max_length=150)
     ]
@@ -17,7 +21,12 @@ class RegisterRequest(BaseModel):
 
 class LoginRequest(BaseModel):
     email: EmailStr
-    password: str = Field(max_length=128, pattern=r"^[^\x00]*$")
+    password: ExistingPassword
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: ExistingPassword
+    new_password: NewPassword
 
 
 class TokenResponse(BaseModel):

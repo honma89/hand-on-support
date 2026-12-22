@@ -66,3 +66,24 @@ export function useLogout() {
     },
   });
 }
+
+export function useUpdateProfile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (data: {
+      full_name: string;
+      phone_number: string | null;
+      dzongkhag: string | null;
+      bio: string | null;
+      skills: string | null;
+    }) => (await apiClient.put<User>("/users/me", data)).data,
+    onSuccess: (user) => queryClient.setQueryData(["auth", "me"], user),
+  });
+}
+
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: async (data: { current_password: string; new_password: string }) =>
+      apiClient.post("/auth/change-password", data),
+  });
+}

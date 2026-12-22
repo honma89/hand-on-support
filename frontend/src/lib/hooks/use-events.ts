@@ -27,6 +27,15 @@ export interface EventCreateInput {
 }
 
 
+/** Only what changed. Null clears an optional field. */
+export type EventUpdateInput = Partial<
+  Omit<EventCreateInput, "location_detail" | "capacity" | "image_url">
+> & {
+  location_detail?: string | null;
+  capacity?: number | null;
+  image_url?: string | null;
+};
+
 export function useEvents(params?: { category?: string; dzongkhag?: string }) {
   return useQuery({
     queryKey: ["events", params],
@@ -108,7 +117,7 @@ export function useCreateEvent() {
 export function useUpdateEvent(eventId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (data: Partial<EventCreateInput>) =>
+    mutationFn: async (data: EventUpdateInput) =>
       (await apiClient.patch<EventPublic>(`/events/${eventId}`, data)).data,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["events"] });

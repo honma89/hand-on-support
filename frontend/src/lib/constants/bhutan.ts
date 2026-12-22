@@ -39,6 +39,11 @@ export const DZONGKHAGS = [
  */
 export const EVENT_DISTRICTS = [...DZONGKHAGS, "Other"] as const;
 
+/** Dropdown options plus the saved value, so an older value isn't lost when editing. */
+export function withCurrent(options: readonly string[], current?: string | null): string[] {
+  return current && !options.includes(current) ? [current, ...options] : [...options];
+}
+
 export type Dzongkhag = (typeof DZONGKHAGS)[number];
 
 /**

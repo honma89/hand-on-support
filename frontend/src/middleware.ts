@@ -16,7 +16,7 @@ import { jwtVerify } from "jose";
  * navigation for a page it can't use) before that happens.
  */
 const PUBLIC_PREFIXES = ["/", "/events", "/organization", "/about", "/login", "/register"];
-const AUTHENTICATED_PREFIXES = ["/leaderboard", "/dashboard", "/notifications", "/wellbeing"];
+const AUTHENTICATED_PREFIXES = ["/leaderboard", "/dashboard", "/signups", "/notifications", "/profile", "/wellbeing"];
 const ADMIN_PREFIXES = ["/admin"];
 const ORGANIZER_PREFIXES = ["/organizer"];
 

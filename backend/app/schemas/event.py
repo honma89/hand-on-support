@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
@@ -25,7 +25,7 @@ class EventCreate(BaseModel):
     end_datetime: AwareDatetime
     capacity: int | None = Field(default=None, ge=1, le=MAX_INT)
     points_reward: int = Field(default=10, ge=0, le=MAX_EVENT_POINTS)
-    status: EventStatus = EventStatus.DRAFT
+    status: Literal[EventStatus.DRAFT, EventStatus.PUBLISHED] = EventStatus.DRAFT
     image_url: ImageUrl = Field(default=None, max_length=500)
     location_id: uuid.UUID | None = None
 

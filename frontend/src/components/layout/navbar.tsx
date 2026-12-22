@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, LogOut, Menu, Trophy, X } from "lucide-react";
+import { Bell, LogOut, Menu, Trophy, User, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useCurrentUser, useLogout } from "@/lib/hooks/use-auth";
@@ -15,7 +15,9 @@ const mobileLinks = [
   { href: "/organization", label: "Organization", authOnly: false },
   { href: "/about", label: "About Us", authOnly: false },
   { href: "/dashboard", label: "Dashboard", authOnly: true },
+  { href: "/signups", label: "My Sign-ups", authOnly: true },
   { href: "/notifications", label: "Notifications", authOnly: true },
+  { href: "/profile", label: "My Profile", authOnly: true },
   { href: "/wellbeing", label: "Wellbeing", authOnly: true },
 ];
 
@@ -93,6 +95,14 @@ export function Navbar() {
                     {unreadCount}
                   </span>
                 )}
+              </Link>
+              <Link
+                href="/profile"
+                title="My profile"
+                aria-label="My profile"
+                className="hidden h-11 w-11 items-center justify-center rounded-full border border-surface-variant bg-surface transition hover:border-secondary-container hover:bg-secondary-container/10 md:flex"
+              >
+                <User className="h-5 w-5 text-on-surface-variant" />
               </Link>
               <Button
                 variant="ghost"
