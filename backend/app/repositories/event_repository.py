@@ -38,12 +38,22 @@ class EventRepository:
         dzongkhag: str | None = None,
         upcoming_only: bool = False,
         organizer_id: uuid.UUID | None = None,
+        visible_to_organizer_id: uuid.UUID | None = None,
         q: str | None = None,
         sort_by: str = "soonest",
         offset: int = 0,
         limit: int = 20,
     ) -> list[Event]:
         query = select(Event)
+        if visible_to_organizer_id:
+            # What an organizer may see: everyone's published events, plus
+            # their own in any status. The filters below only narrow this.
+            query = query.where(
+                or_(
+                    Event.status == EventStatus.PUBLISHED,
+                    Event.organizer_id == visible_to_organizer_id,
+                )
+            )
         if status:
             query = query.where(Event.status == status)
         if category:

@@ -1,6 +1,6 @@
 """
-Manual regression checks for session refresh, event deletion rules and
-cancellation notices. Like smoke_test.py it writes test rows, so run it
+Manual regression checks for session refresh, event visibility, deletion
+rules and cancellation notices. Like smoke_test.py it writes test rows, so run it
 against a disposable database only:
 
     pip install -r requirements-dev.txt
@@ -65,6 +65,13 @@ async def expect(client: httpx.AsyncClient, method: str, path: str, status: int,
     assert r.status_code == status, f"{method} {path}: expected {status}, got {r.status_code} {r.text}"
 
 
+async def listed(client: httpx.AsyncClient, tag: str, **params) -> set[str]:
+    """Ids of this run's events (tagged in the title) that the client can list."""
+    r = await client.get(f"{API}/events", params={"q": tag, "limit": 100, **params})
+    assert r.status_code == 200, r.text
+    return {e["id"] for e in r.json()}
+
+
 async def main() -> None:
     admin = await make_user(UserRole.ADMIN)
     organizer = await make_user(UserRole.ORGANIZER)
@@ -76,6 +83,29 @@ async def main() -> None:
     await expect(registered, "POST", "/auth/refresh", 200)
     await expect(registered, "GET", "/auth/me", 200)
     print("OK session can be renewed after the access token expires")
+
+    # Visibility
+    tag = uuid.uuid4().hex
+    other = await make_user(UserRole.ORGANIZER)
+    my_id = (await organizer.get(f"{API}/auth/me")).json()["id"]
+    other_id = (await other.get(f"{API}/auth/me")).json()["id"]
+    my_draft = await make_event(organizer, title=tag, status="draft")
+    mine = await make_event(organizer, title=tag)
+    their_draft = await make_event(other, title=tag, status="draft")
+    theirs = await make_event(other, title=tag)
+    published = {mine, theirs}
+
+    assert await listed(organizer, tag) == published | {my_draft}
+    assert await listed(organizer, tag, status="published") == published
+    assert await listed(organizer, tag, status="draft") == {my_draft}
+    assert await listed(organizer, tag, organizer_id=my_id) == {my_draft, mine}
+    assert await listed(organizer, tag, organizer_id=other_id) == {theirs}
+    assert await listed(admin, tag) == published | {my_draft, their_draft}
+    anonymous = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+    for client in (registered, anonymous):
+        assert await listed(client, tag) == published
+        assert await listed(client, tag, status="draft") == published
+    print("OK organizers see their own drafts and nobody else's")
 
     # Deletion
     empty = await make_event(organizer)
@@ -110,7 +140,7 @@ async def main() -> None:
     assert await cancelled_notices(withdrawn) == 0
     print("OK cancelling notifies registered and waitlisted volunteers once")
 
-    for client in (admin, organizer, registered, waitlisted, withdrawn):
+    for client in (admin, organizer, other, anonymous, registered, waitlisted, withdrawn):
         await client.aclose()
     print("\nALL REGRESSION CHECKS PASSED")
 

@@ -41,19 +41,16 @@ async def list_events(
     limit: int = Query(default=20, ge=1, le=100),
     service: EventService = Depends(get_event_service),
 ):
-    # Draft/cancelled events are only visible to their own organizer or an
-    # admin. Anonymous visitors and volunteers always get published-only,
-    # regardless of what status filter they ask for -- otherwise anyone
-    # could see unpublished events by omitting/forging the status param.
-    is_admin = current_user is not None and current_user.role == UserRole.ADMIN
-    is_owning_organizer = (
-        current_user is not None
-        and current_user.role == UserRole.ORGANIZER
-        and organizer_id is not None
-        and organizer_id == current_user.id
-    )
-
-    if not (is_admin or is_owning_organizer):
+    # Who can see what (separate from who can *edit*, see _assert_can_manage):
+    # - Admins: everything.
+    # - Organizers: all published events, plus their own in any status. The
+    #   organizer dashboard relies on this to list their drafts.
+    # - Volunteers and anonymous visitors: published only, whatever status
+    #   they ask for, so unpublished events can't be seen by forging it.
+    visible_to_organizer_id: uuid.UUID | None = None
+    if current_user is not None and current_user.role == UserRole.ORGANIZER:
+        visible_to_organizer_id = current_user.id
+    elif current_user is None or current_user.role != UserRole.ADMIN:
         status_filter = EventStatus.PUBLISHED
 
     return await service.list_events(
@@ -62,6 +59,7 @@ async def list_events(
         dzongkhag=dzongkhag,
         upcoming_only=upcoming_only,
         organizer_id=organizer_id,
+        visible_to_organizer_id=visible_to_organizer_id,
         q=q,
         sort_by=sort_by,
         offset=offset,
