@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { apiClient } from "@/lib/api-client";
+import { endSession, startSession, waitForRefresh } from "@/lib/session";
 import type { User } from "@/lib/types";
 
 interface AuthResponse {
@@ -23,6 +24,7 @@ export function useLogin(redirectTo?: string) {
     mutationFn: async (data: { email: string; password: string }) =>
       (await apiClient.post<AuthResponse>("/auth/login", data)).data,
     onSuccess: (data) => {
+      startSession(data.access_token);
       queryClient.setQueryData(["auth", "me"], data.user);
       const isSafeInternalPath = !!redirectTo && redirectTo.startsWith("/") && !redirectTo.startsWith("//");
       router.push(isSafeInternalPath ? redirectTo : "/dashboard");
@@ -41,6 +43,7 @@ export function useRegister() {
       phone_number?: string;
     }) => (await apiClient.post<AuthResponse>("/auth/register", data)).data,
     onSuccess: (data) => {
+      startSession(data.access_token);
       queryClient.setQueryData(["auth", "me"], data.user);
       router.push("/dashboard");
     },
@@ -51,8 +54,12 @@ export function useLogout() {
   const queryClient = useQueryClient();
   const router = useRouter();
   return useMutation({
-    mutationFn: async () => apiClient.post("/auth/logout"),
+    mutationFn: async () => {
+      await waitForRefresh();
+      return apiClient.post("/auth/logout");
+    },
     onSuccess: () => {
+      endSession();
       queryClient.setQueryData(["auth", "me"], null);
       queryClient.clear();
       router.push("/login");

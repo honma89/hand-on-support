@@ -1,17 +1,27 @@
 import uuid
 
-from app.core.exceptions import ForbiddenError, NotFoundError
-from app.models.enums import EventStatus, UserRole
+from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
+from app.models.enums import EventStatus, NotificationType, RegistrationStatus, UserRole
 from app.models.event import Event
 from app.models.user import User
 from app.repositories.address_repository import AddressRepository
 from app.repositories.event_repository import EventRepository
+from app.repositories.registration_repository import RegistrationRepository
 from app.schemas.event import EventCreate, EventDetail, EventPublic, EventUpdate
+from app.services.notification_service import NotificationService
 
 
 class EventService:
-    def __init__(self, event_repo: EventRepository, address_repo: AddressRepository | None = None):
+    def __init__(
+        self,
+        event_repo: EventRepository,
+        registration_repo: RegistrationRepository,
+        notification_service: NotificationService,
+        address_repo: AddressRepository | None = None,
+    ):
         self.event_repo = event_repo
+        self.registration_repo = registration_repo
+        self.notification_service = notification_service
         self.address_repo = address_repo
 
     @staticmethod
@@ -95,14 +105,39 @@ class EventService:
             raise NotFoundError("Event not found.")
         self._assert_can_manage(event, actor)
 
+        was_cancelled = event.status == EventStatus.CANCELLED
         for field, value in data.model_dump(exclude_unset=True).items():
             setattr(event, field, value)
 
-        return await self.event_repo.save(event)
+        event = await self.event_repo.save(event)
+        if event.status == EventStatus.CANCELLED and not was_cancelled:
+            await self._notify_cancelled(event)
+        return event
+
+    async def _notify_cancelled(self, event: Event) -> None:
+        """Tells everyone still signed up (including the waitlist) that the event is off."""
+        for registration in await self.registration_repo.list_for_event(event.id):
+            if registration.status == RegistrationStatus.CANCELLED:
+                continue
+            await self.notification_service.notify(
+                user_id=registration.user_id,
+                type=NotificationType.EVENT_CANCELLED,
+                title="Event cancelled",
+                message=f'"{event.title}" has been cancelled.',
+                related_entity_id=event.id,
+            )
 
     async def delete_event(self, event_id: uuid.UUID, actor: User) -> None:
         event = await self.event_repo.get_by_id(event_id)
         if not event:
             raise NotFoundError("Event not found.")
-        self._assert_can_manage(event, actor)
+        if actor.role != UserRole.ADMIN:
+            raise ForbiddenError("Only admins can delete events. Cancel the event instead.")
+        # Registrations and attendance cascade with the event, so deleting one
+        # that people took part in would erase their volunteering history.
+        if await self.event_repo.has_participation(event_id):
+            raise ConflictError(
+                "This event has registrations or attendance records and can't be deleted. "
+                "Cancel it instead."
+            )
         await self.event_repo.delete(event)
