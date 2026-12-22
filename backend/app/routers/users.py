@@ -1,11 +1,12 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundError
 from app.db.session import get_db
 from app.deps import CurrentUser, get_user_repository, require_admin
+from app.models.enums import UserRole
 from app.repositories.address_repository import AddressRepository
 from app.repositories.attendance_repository import AttendanceRepository
 from app.repositories.badge_repository import BadgeRepository
@@ -13,7 +14,7 @@ from app.repositories.point_repository import PointRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.impact import MyImpact
 from app.schemas.location import AddressPublic, AddressUpdate
-from app.schemas.user import AdminUserUpdate, UserPublic, UserUpdate
+from app.schemas.user import AdminUserUpdate, UserProfile, UserPublic, UserUpdate
 from app.services.address_service import AddressService
 from app.services.impact_service import ImpactService
 from app.services.user_service import UserService
@@ -72,27 +73,36 @@ async def get_my_impact(
     return await service.get_my_impact(current_user.id)
 
 
-@router.get("/{user_id}", response_model=UserPublic)
-async def get_user_public_profile(
+@router.get("/{user_id}", response_model=UserProfile)
+async def get_user_profile(
     user_id: uuid.UUID,
+    _current_user: CurrentUser,
     user_repo: UserRepository = Depends(get_user_repository),
 ):
-    """Public volunteer profile — visible to any authenticated caller in future,
-    kept open here since it exposes no sensitive fields."""
+    """Another member's profile, for logged-in users. User ids are public (e.g.
+    on the leaderboard), so this must never include contact details."""
     user = await user_repo.get_by_id(user_id)
-    if not user:
+    if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
     return user
 
 
 @router.get("", response_model=list[UserPublic], dependencies=[Depends(require_admin)])
 async def list_users(
+    response: Response,
+    q: str | None = Query(default=None, description="Search by name or email"),
+    role: UserRole | None = None,
+    is_active: bool | None = None,
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
     user_repo: UserRepository = Depends(get_user_repository),
 ):
     service = UserService(user_repo)
-    return await service.list_users(offset=offset, limit=limit)
+    users, total = await service.list_users(
+        offset=offset, limit=limit, q=q, role=role, is_active=is_active
+    )
+    response.headers["X-Total-Count"] = str(total)
+    return users
 
 
 @router.put("/{user_id}", response_model=UserPublic, dependencies=[Depends(require_admin)])

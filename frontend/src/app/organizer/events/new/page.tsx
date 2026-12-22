@@ -14,12 +14,7 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useCreateEvent, useUploadEventImage } from "@/lib/hooks/use-events";
 import { useCurrentUser } from "@/lib/hooks/use-auth";
-import { DZONGKHAGS } from "@/lib/constants/bhutan";
-
-// All 20 dzongkhags, plus "Other" for the rare event that doesn't map
-// cleanly to one (e.g. multi-district or virtual). Sourced from the
-// shared constants file so this always matches the events filter bar.
-const dzongkhags = [...DZONGKHAGS, "Other"];
+import { EVENT_CATEGORIES, EVENT_DISTRICTS } from "@/lib/constants/bhutan";
 
 const eventSchema = z
   .object({
@@ -157,7 +152,16 @@ export default function NewEventPage() {
           <div className="grid gap-md sm:grid-cols-2">
             <div className="space-y-xs">
               <Label htmlFor="category">Category</Label>
-              <Input id="category" placeholder="Environment" {...register("category")} />
+              <Select id="category" defaultValue="" {...register("category")}>
+                <option value="" disabled>
+                  Select a category
+                </option>
+                {EVENT_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </Select>
               {errors.category && <p className="text-sm text-error">{errors.category.message}</p>}
             </div>
 
@@ -167,7 +171,7 @@ export default function NewEventPage() {
                 <option value="" disabled>
                   Select a dzongkhag
                 </option>
-                {dzongkhags.map((d) => (
+                {EVENT_DISTRICTS.map((d) => (
                   <option key={d} value={d}>
                     {d}
                   </option>

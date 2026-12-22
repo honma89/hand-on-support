@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import Select, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.attendance import Attendance
@@ -31,19 +31,18 @@ class EventRepository:
         await self.db.delete(event)
         await self.db.flush()
 
-    async def list_filtered(
-        self,
+    @staticmethod
+    def _filtered(
         status: EventStatus | None = None,
         category: str | None = None,
         dzongkhag: str | None = None,
         upcoming_only: bool = False,
         organizer_id: uuid.UUID | None = None,
         visible_to_organizer_id: uuid.UUID | None = None,
+        exclude_organizer_id: uuid.UUID | None = None,
         q: str | None = None,
-        sort_by: str = "soonest",
-        offset: int = 0,
-        limit: int = 20,
-    ) -> list[Event]:
+    ) -> Select[tuple[Event]]:
+        """Single definition of the list filters, so a page and its total can't disagree."""
         query = select(Event)
         if visible_to_organizer_id:
             # What an organizer may see: everyone's published events, plus
@@ -64,6 +63,8 @@ class EventRepository:
             query = query.where(Event.start_datetime >= func.now())
         if organizer_id:
             query = query.where(Event.organizer_id == organizer_id)
+        if exclude_organizer_id:
+            query = query.where(Event.organizer_id != exclude_organizer_id)
         if q:
             like = f"%{q}%"
             query = query.where(
@@ -73,6 +74,23 @@ class EventRepository:
                     Event.category.ilike(like),
                 )
             )
+        return query
+
+    async def count_filtered(self, **filters) -> int:
+        """Total matches for the same filters list_filtered accepts."""
+        matches = self._filtered(**filters).subquery()
+        result = await self.db.execute(select(func.count()).select_from(matches))
+        return int(result.scalar_one())
+
+    async def list_filtered(
+        self,
+        *,
+        sort_by: str = "soonest",
+        offset: int = 0,
+        limit: int = 20,
+        **filters,
+    ) -> list[Event]:
+        query = self._filtered(**filters)
 
         if sort_by == "popular":
             registered_count = (
@@ -91,7 +109,9 @@ class EventRepository:
         else:  # "soonest" (default)
             query = query.order_by(Event.start_datetime.asc())
 
-        query = query.offset(offset).limit(limit)
+        # Unique tie-breaker: without it, events sharing a sort value could
+        # repeat or go missing between pages.
+        query = query.order_by(Event.id).offset(offset).limit(limit)
         result = await self.db.execute(query)
         return list(result.scalars().all())
 

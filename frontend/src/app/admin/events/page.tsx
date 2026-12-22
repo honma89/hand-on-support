@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useAllEventsAdmin, useUpdateEvent } from "@/lib/hooks/use-events";
+import { useEventsPage, useUpdateEvent } from "@/lib/hooks/use-events";
+import { ListFilters, CATEGORY_FILTER, DZONGKHAG_FILTER, STATUS_FILTER } from "@/components/common/list-filters";
+import { Pagination } from "@/components/common/pagination";
+import { useListControls } from "@/lib/hooks/use-list-controls";
 import { EventStatusBadge } from "@/components/events/event-status-badge";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { EmptyState } from "@/components/common/empty-state";
@@ -124,8 +127,18 @@ function EventRow({ event }: { event: EventPublic }) {
   );
 }
 
+const NO_FILTERS = { query: "", status: "", category: "", dzongkhag: "" };
+const SELECTS = [STATUS_FILTER, CATEGORY_FILTER, DZONGKHAG_FILTER];
+
 export default function AdminEventsPage() {
-  const { data: events, isLoading, isError } = useAllEventsAdmin();
+  const { filters, setFilters, search, page, setPage, isFiltered } = useListControls(NO_FILTERS);
+  const { data, isLoading, isError } = useEventsPage(page, {
+    q: search,
+    status: filters.status,
+    category: filters.category,
+    dzongkhag: filters.dzongkhag,
+  });
+  const events = data?.items;
 
   return (
     <main className="min-h-screen bg-background px-margin-mobile md:px-margin-desktop py-xl">
@@ -160,6 +173,13 @@ export default function AdminEventsPage() {
           </Link>
         </div>
 
+        <ListFilters
+          value={filters}
+          onChange={setFilters}
+          searchLabel="Search events"
+          selects={SELECTS}
+        />
+
         {isLoading && <EventRowListSkeleton />}
 
         {isError && (
@@ -170,7 +190,15 @@ export default function AdminEventsPage() {
           />
         )}
 
-        {events && events.length === 0 && !isLoading && (
+        {data?.total === 0 && isFiltered && (
+          <EmptyState
+            icon="search_off"
+            title="No matching events"
+            description="Try a different search or widen your filters."
+          />
+        )}
+
+        {data?.total === 0 && !isFiltered && (
           <EmptyState
             icon="event_note"
             title="No events created yet"
@@ -195,6 +223,10 @@ export default function AdminEventsPage() {
               <EventRow key={event.id} event={event} />
             ))}
           </div>
+        )}
+
+        {data && (
+          <Pagination page={page} total={data.total} onPageChange={setPage} label="events" />
         )}
       </div>
     </main>

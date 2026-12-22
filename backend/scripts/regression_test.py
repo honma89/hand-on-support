@@ -1,6 +1,7 @@
 """
 Manual regression checks for session refresh, event visibility, deletion
-rules and cancellation notices. Like smoke_test.py it writes test rows, so run it
+rules, cancellation notices, list paging and
+privacy. Like smoke_test.py it writes test rows, so run it
 against a disposable database only:
 
     pip install -r requirements-dev.txt
@@ -8,6 +9,7 @@ against a disposable database only:
     python -m scripts.regression_test
 """
 import asyncio
+import re
 import uuid
 
 import httpx
@@ -159,6 +161,61 @@ async def main() -> None:
     assert await cancelled_notices(waitlisted) == 1
     assert await cancelled_notices(withdrawn) == 0
     print("OK cancelling notifies registered and waitlisted volunteers once")
+
+    # Privacy: no GET endpoint may show the organizer's contact details to
+    # visitors or other volunteers. Covers every route, including future ones.
+    phone = f"17{uuid.uuid4().int % 10**6:06}"
+    await expect(organizer, "PUT", "/users/me", 200, json={"phone_number": phone})
+    email = (await organizer.get(f"{API}/auth/me")).json()["email"]
+    checked = 0
+    for route in app.routes:
+        if "GET" not in getattr(route, "methods", ()) or not route.path.startswith(API):
+            continue
+        path = re.sub(r"{(\w+)}", lambda m: event if m[1] == "event_id" else my_id, route.path)
+        for client in (anonymous, withdrawn):
+            body = (await client.get(path)).text
+            assert email not in body and phone not in body, f"{path} leaks contact details"
+        checked += 1
+    assert checked > 20, checked
+    await expect(anonymous, "GET", f"/users/{my_id}", 401)
+    r = await withdrawn.get(f"{API}/users/{my_id}")
+    assert r.status_code == 200 and not {"email", "phone_number", "role"} & r.json().keys()
+    print(f"OK none of {checked} GET endpoints leak contact details")
+
+    # Paging: identical start times, so only the tie-breaker keeps pages stable
+    tag = uuid.uuid4().hex
+    created = {await make_event(organizer, title=f"{tag} {n}") for n in range(5)}
+    await make_event(other, title=tag)
+    seen: list[str] = []
+    for offset in (0, 2, 4):
+        r = await organizer.get(
+            f"{API}/events", params={"q": tag, "organizer_id": my_id, "offset": offset, "limit": 2}
+        )
+        assert r.headers["X-Total-Count"] == "5", r.headers
+        seen += [e["id"] for e in r.json()]
+    assert len(seen) == 5 and set(seen) == created
+    assert len(await listed(organizer, tag, exclude_own=True)) == 1
+    assert len(await listed(anonymous, tag, exclude_own=True)) == 6  # no "own" when logged out
+
+    async def users(**params) -> tuple[list[dict], int]:
+        r = await admin.get(f"{API}/users", params=params)
+        assert r.status_code == 200, r.text
+        return r.json(), int(r.headers["X-Total-Count"])
+
+    _, everyone = await users(limit=1)
+    ids: list[str] = []
+    for offset in range(0, everyone, 3):
+        ids += [u["id"] for u in (await users(offset=offset, limit=3))[0]]
+    assert len(ids) == len(set(ids)) == everyone
+    assert [u["id"] for u in (await users(q=email.upper()))[0]] == [my_id]
+    assert (await users(q=email.replace("_", "%")))[1] == 0  # wildcards match literally
+    assert {u["role"] for u in (await users(role="organizer"))[0]} == {"organizer"}
+    await expect(admin, "PUT", f"/users/{other_id}", 200, json={"is_active": False})
+    assert other_id in {u["id"] for u in (await users(is_active=False, limit=200))[0]}
+    assert other_id not in {u["id"] for u in (await users(is_active=True, limit=200))[0]}
+    await expect(admin, "GET", f"/users/{other_id}", 404)  # deactivated
+    await expect(organizer, "GET", "/users", 403)
+    print("OK lists page without gaps or repeats and report correct totals")
 
     for client in (admin, organizer, other, anonymous, registered, waitlisted, withdrawn):
         await client.aclose()

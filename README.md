@@ -109,8 +109,6 @@ dashboard, leaderboard, notifications, admin dashboard) type-check and
 production-build cleanly against this API contract.
 
 ### Known gaps / next steps
-- Admin/organizer event lists and the user list have no pagination or filters
-  (capped at 100 events / 200 users).
 - No point-redemption screen (the backend endpoint exists), no event delete
   button, and no `docs/ROLES.md` yet.
 - Donations, announcements, documents, media, departments, recognitions,
@@ -128,6 +126,8 @@ production-build cleanly against this API contract.
   attended. Otherwise cancel the event, which keeps volunteers' history.
 - **Cancelling events:** registered and waitlisted volunteers get an in-app
   notification.
+- **Lists:** `GET /events` and `GET /users` return one page (`offset`/`limit`)
+  and the total number of matches in the `X-Total-Count` header.
 
 ### Reference material
 - `docs/design/` -- original Stitch designs and project plan

@@ -14,7 +14,7 @@ import {
   SheetFooter,
   SheetClose,
 } from "@/components/ui/sheet";
-import { DZONGKHAGS, EVENT_CATEGORIES } from "@/lib/constants/bhutan";
+import { EVENT_CATEGORIES, EVENT_DISTRICTS } from "@/lib/constants/bhutan";
 
 /** The full filter state owned by the parent page. */
 export interface EventFilters {
@@ -99,7 +99,7 @@ function FilterFields({ value, onChange, stacked }: FieldProps & { stacked?: boo
           className={cn(!stacked && "h-11 w-auto min-w-40 py-0")}
         >
           <option value="">All districts</option>
-          {DZONGKHAGS.map((d) => (
+          {EVENT_DISTRICTS.map((d) => (
             <option key={d} value={d}>
               {d}
             </option>
@@ -149,7 +149,7 @@ export function EventsFilterBar({ value, onChange, className }: EventsFilterBarP
           </span>
           <Input
             type="search"
-            aria-label="Search events by title"
+            aria-label="Search events"
             placeholder="Search events…"
             value={value.query}
             onChange={(e) => onChange({ ...value, query: e.target.value })}

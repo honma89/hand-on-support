@@ -33,30 +33,13 @@ class EventService:
         raise ForbiddenError("You do not have permission to manage this event.")
 
     async def list_events(
-        self,
-        status: EventStatus | None = None,
-        category: str | None = None,
-        dzongkhag: str | None = None,
-        upcoming_only: bool = False,
-        organizer_id: uuid.UUID | None = None,
-        visible_to_organizer_id: uuid.UUID | None = None,
-        q: str | None = None,
-        sort_by: str = "soonest",
-        offset: int = 0,
-        limit: int = 20,
-    ) -> list[Event]:
-        return await self.event_repo.list_filtered(
-            status=status,
-            category=category,
-            dzongkhag=dzongkhag,
-            upcoming_only=upcoming_only,
-            organizer_id=organizer_id,
-            visible_to_organizer_id=visible_to_organizer_id,
-            q=q,
-            sort_by=sort_by,
-            offset=offset,
-            limit=limit,
+        self, *, sort_by: str = "soonest", offset: int = 0, limit: int = 20, **filters
+    ) -> tuple[list[Event], int]:
+        """One page of matching events, plus how many match in total."""
+        events = await self.event_repo.list_filtered(
+            sort_by=sort_by, offset=offset, limit=limit, **filters
         )
+        return events, await self.event_repo.count_filtered(**filters)
 
     async def _get_viewable(self, event_id: uuid.UUID, viewer: User | None) -> Event:
         """

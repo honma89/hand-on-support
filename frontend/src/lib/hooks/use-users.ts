@@ -1,16 +1,21 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
+import { fetchPage } from "@/lib/pagination";
 import type { User, UserRole } from "@/lib/types";
 
-export function useUsers(params?: { offset?: number; limit?: number }) {
+export interface UserListFilters {
+  q?: string;
+  role?: string;
+  /** "true" or "false". */
+  is_active?: string;
+}
+
+export function useUsersPage(page: number, filters: UserListFilters) {
   return useQuery({
-    queryKey: ["admin", "users", params],
-    queryFn: async () =>
-      (
-        await apiClient.get<User[]>("/users", {
-          params: { offset: 0, limit: 200, ...params },
-        })
-      ).data,
+    queryKey: ["admin", "users", page, filters],
+    queryFn: () => fetchPage<User>("/users", page, { ...filters }),
+    // Keep the current rows on screen while the next page loads.
+    placeholderData: keepPreviousData,
   });
 }
 

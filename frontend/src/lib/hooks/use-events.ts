@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
+import { fetchPage } from "@/lib/pagination";
 import type {
   AttendanceStatus,
   EventDetail,
@@ -34,6 +35,32 @@ export function useEvents(params?: { category?: string; dzongkhag?: string }) {
           params: { status: "published", upcoming_only: true, ...params },
         })
       ).data,
+  });
+}
+
+export interface EventListFilters {
+  q?: string;
+  status?: string;
+  category?: string;
+  dzongkhag?: string;
+  upcoming_only?: boolean;
+  organizer_id?: string;
+  /** Leave out the current user's own events. */
+  exclude_own?: boolean;
+}
+
+/**
+ * One page of events. The backend decides which ones the current user may
+ * see: admins everything, organizers their own plus published ones,
+ * everyone else published only.
+ */
+export function useEventsPage(page: number, filters: EventListFilters, enabled = true) {
+  return useQuery({
+    queryKey: ["events", "page", page, filters],
+    queryFn: () => fetchPage<EventPublic>("/events", page, { ...filters }),
+    // Keep the current rows on screen while the next page loads.
+    placeholderData: keepPreviousData,
+    enabled,
   });
 }
 
@@ -88,18 +115,6 @@ export function useUpdateEvent(eventId: string) {
   });
 }
 
-export function useAllEventsAdmin() {
-  return useQuery({
-    queryKey: ["events", "admin", "all"],
-    queryFn: async () =>
-      (
-        await apiClient.get<EventPublic[]>("/events", {
-          params: { limit: 100 },
-        })
-      ).data,
-  });
-}
-
 export function useUploadEventImage() {
   return useMutation({
     mutationFn: async (file: File) => {
@@ -115,31 +130,6 @@ export function useUploadEventImage() {
       });
       return response.data.url;
     },
-  });
-}
-
-export function useOrganizerEvents(organizerId: string | undefined) {
-  return useQuery({
-    queryKey: ["events", "organizer", organizerId],
-    queryFn: async () =>
-      (
-        await apiClient.get<EventPublic[]>("/events", {
-          params: { organizer_id: organizerId, limit: 100 },
-        })
-      ).data,
-    enabled: !!organizerId,
-  });
-}
-
-export function useCoordinationEvents() {
-  return useQuery({
-    queryKey: ["events", "coordination"],
-    queryFn: async () =>
-      // No organizer_id param -- for a logged-in organizer, the backend
-      // returns published events from every organizer PLUS their own
-      // drafts/cancelled (never another organizer's drafts). For an
-      // admin, this returns everything unrestricted.
-      (await apiClient.get<EventPublic[]>("/events", { params: { limit: 100 } })).data,
   });
 }
 
