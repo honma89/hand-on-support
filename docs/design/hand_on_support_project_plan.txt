@@ -1,0 +1,43 @@
+# Hand On Support Website Design & Development Plan
+
+## Overview
+Hand On Support is a youth-driven organization that believes young people have the power to create meaningful and lasting change. The website should feel active, inspiring, and deeply community-oriented, encouraging participation, volunteering, and collaboration.
+
+## Visual Identity
+- **Inspiration:** Bhutanese cultural heritage.
+- **Colors:** Primary brand colors are warm yellow and orange (inspired by the Bhutan flag), representing energy, compassion, and unity.
+- **Tone:** Modern yet culturally grounded, vibrant, optimistic, and welcoming.
+- **Typography:** Bold, friendly headings with clean sans-serif body text.
+- **UI Style:** Rounded, soft, and approachable components.
+
+## Core Features & Sections
+
+### 1. Public Website
+- **Mission & Impact:** Vision, values, and social impact stories.
+- **Initiatives:** Past achievements and ongoing projects.
+- **Events & Opportunities:** Upcoming campaigns and volunteer roles.
+- **Volunteer Onboarding:** Guided, mobile-friendly registration flow.
+- **Donations:** Contribution and support programs.
+- **Social Integration:** TikTok and Telegram links.
+
+### 2. Admin Panel
+- **Content Management:** Manage events, announcements, and media.
+- **Volunteer Management:** Handle registrations and approvals.
+- **Analytics:** Monitor engagement and participation metrics.
+
+### 3. Volunteer Dashboard (Point Bank)
+- **Gamification:** Points, badges, and volunteer hour tracking.
+- **Recognition:** Achievement highlights and digital certificates.
+- **Leaderboard:** Healthy engagement and recognition system.
+
+### 4. Organization Structure
+- **Interactive Organogram:** Leadership hierarchy (7 departments).
+- **Department Pages:** Roles and responsibilities.
+- **Relaxation & Wellbeing:** Spiritual guidance, hiking, and mental wellness.
+
+### 5. Resource Hub
+- **Document Library:** Project proposals, reports, and policies.
+
+## Volunteer Sign-Up Flow
+- **Fields:** Name, Age, Contact, Email, Address, Dzongkhag (20 districts).
+- **Post-Submission:** Success page, Telegram invite, and email confirmation.
