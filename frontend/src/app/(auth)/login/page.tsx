@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useLogin } from "@/lib/hooks/use-auth";
+import { getErrorMessage } from "@/lib/hooks/use-toast";
 import { claimRestoreAttempt, refreshSession } from "@/lib/session";
 
 const loginSchema = z.object({
@@ -92,7 +93,7 @@ function LoginFormFields() {
 
           {login.isError && (
             <p className="text-sm text-destructive">
-              Invalid email or password. Please try again.
+              {getErrorMessage(login.error)}
             </p>
           )}
 

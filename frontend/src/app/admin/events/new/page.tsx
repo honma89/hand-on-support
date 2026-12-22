@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { isAxiosError } from "axios";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -12,7 +11,8 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useCreateEvent } from "@/lib/hooks/use-events";
-import { EVENT_CATEGORIES, EVENT_DISTRICTS } from "@/lib/constants/bhutan";
+import { EVENT_CATEGORIES, EVENT_DISTRICTS, MAX_EVENT_POINTS } from "@/lib/constants/bhutan";
+import { getErrorMessage } from "@/lib/hooks/use-toast";
 
 const eventSchema = z
   .object({
@@ -32,7 +32,11 @@ const eventSchema = z
     ),
     points_reward: z.preprocess(
       (val) => (val === "" || val === undefined ? 10 : Number(val)),
-      z.number().int().min(0, "Points reward cannot be negative"),
+      z
+        .number()
+        .int()
+        .min(0, "Points reward cannot be negative")
+        .max(MAX_EVENT_POINTS, `Points reward can be at most ${MAX_EVENT_POINTS}`),
     ),
     status: z.enum(["draft", "published"]),
     // Accepts either a full URL or a relative path like
@@ -82,9 +86,6 @@ export default function NewEventPage() {
     router.push("/admin/events");
   });
 
-  const serverError = isAxiosError(createEvent.error)
-    ? (createEvent.error.response?.data?.detail as string | undefined)
-    : undefined;
 
   return (
     <main className="min-h-screen bg-background px-margin-mobile md:px-margin-desktop py-xl">
@@ -189,7 +190,13 @@ export default function NewEventPage() {
 
             <div className="space-y-xs">
               <Label htmlFor="points_reward">Points reward</Label>
-              <Input id="points_reward" type="number" min={0} {...register("points_reward")} />
+              <Input
+                id="points_reward"
+                type="number"
+                min={0}
+                max={MAX_EVENT_POINTS}
+                {...register("points_reward")}
+              />
               {errors.points_reward && (
                 <p className="text-sm text-error">{errors.points_reward.message}</p>
               )}
@@ -216,7 +223,7 @@ export default function NewEventPage() {
 
           {createEvent.isError && (
             <p className="text-sm text-error">
-              {serverError || "Could not create the event. Please check the form and try again."}
+              {getErrorMessage(createEvent.error, "Could not create the event. Please check the form and try again.")}
             </p>
           )}
 

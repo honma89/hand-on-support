@@ -1,18 +1,23 @@
-from pydantic import BaseModel, EmailStr, Field
+from typing import Annotated
+
+from pydantic import BaseModel, EmailStr, Field, StringConstraints
 
 from app.schemas.user import UserPublic
 
 
 class RegisterRequest(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
-    full_name: str = Field(min_length=2, max_length=150)
+    # bcrypt can't store the invisible NUL character.
+    password: str = Field(min_length=8, max_length=128, pattern=r"^[^\x00]*$")
+    full_name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=2, max_length=150)
+    ]
     phone_number: str | None = Field(default=None, max_length=20)
 
 
 class LoginRequest(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(max_length=128, pattern=r"^[^\x00]*$")
 
 
 class TokenResponse(BaseModel):

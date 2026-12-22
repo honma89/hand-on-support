@@ -1,7 +1,7 @@
 """
 Manual regression checks for session refresh, event visibility, deletion
-rules, cancellation notices, list paging and
-privacy. Like smoke_test.py it writes test rows, so run it
+rules, cancellation notices, list paging, privacy, points, attendance,
+overcrowding, login limits, logout and input checks. Like smoke_test.py it writes test rows, so run it
 against a disposable database only:
 
     pip install -r requirements-dev.txt
@@ -11,6 +11,7 @@ against a disposable database only:
 import asyncio
 import re
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import httpx
 from sqlalchemy import update
@@ -72,6 +73,245 @@ async def listed(client: httpx.AsyncClient, tag: str, **params) -> set[str]:
     r = await client.get(f"{API}/events", params={"q": tag, "limit": 100, **params})
     assert r.status_code == 200, r.text
     return {e["id"] for e in r.json()}
+
+
+def hours_from_now(hours: float) -> str:
+    return (datetime.now(timezone.utc) + timedelta(hours=hours)).isoformat()
+
+
+def under_way() -> dict[str, str]:
+    """Dates of an event people can still join and be marked present at."""
+    return {"start_datetime": hours_from_now(-1), "end_datetime": hours_from_now(2)}
+
+
+async def user_id(client: httpx.AsyncClient) -> str:
+    return (await client.get(f"{API}/auth/me")).json()["id"]
+
+
+async def balance(client: httpx.AsyncClient) -> int:
+    return (await client.get(f"{API}/points/me/balance")).json()["balance"]
+
+
+async def check_points_and_attendance(
+    admin: httpx.AsyncClient, organizer: httpx.AsyncClient
+) -> None:
+    volunteer, stranger = await make_user(), await make_user()
+    volunteer_id = await user_id(volunteer)
+    present = {"user_id": volunteer_id, "status": "present"}
+    absent = {**present, "status": "absent"}
+
+    upcoming = await make_event(organizer)
+    await expect(volunteer, "POST", f"/events/{upcoming}/register", 201)
+    await expect(organizer, "POST", f"/events/{upcoming}/attendance", 409, json=present)
+    await expect(organizer, "POST", f"/events/{upcoming}/attendance", 409, json=absent)
+
+    event = await make_event(organizer, points_reward=30, **under_way())
+    path = f"/events/{event}/attendance"
+    await expect(organizer, "POST", path, 409, json=present)  # never signed up
+    await expect(volunteer, "POST", f"/events/{event}/register", 201)
+    await expect(stranger, "POST", path, 403, json=present)
+    # One bad record saves nothing
+    bulk = {"records": [present, {**present, "user_id": await user_id(stranger)}]}
+    await expect(organizer, "POST", f"{path}/bulk", 409, json=bulk)
+    assert await balance(volunteer) == 0
+
+    await expect(organizer, "POST", f"/events/{event}/register", 201)
+    own = {"user_id": await user_id(organizer), "status": "present"}
+    await expect(organizer, "POST", path, 403, json=own)
+    await expect(admin, "POST", path, 201, json=own)
+    assert await balance(organizer) == 30
+
+    for record, expected in ((present, 30), (present, 30), (absent, 0), (absent, 0), (present, 30)):
+        await expect(organizer, "POST", path, 201, json=record)
+        assert await balance(volunteer) == expected
+    # Corrections still work once the person has withdrawn or the event is off
+    await expect(volunteer, "DELETE", f"/events/{event}/register", 200)
+    await expect(organizer, "PATCH", f"/events/{event}", 200, json={"status": "cancelled"})
+    await expect(organizer, "POST", path, 409, json=present)
+    await expect(organizer, "POST", path, 201, json=absent)
+    assert await balance(volunteer) == 0
+
+    finished = await make_event(
+        organizer, start_datetime=hours_from_now(-5), end_datetime=hours_from_now(-1)
+    )
+    await expect(volunteer, "POST", f"/events/{finished}/register", 409)
+
+    # A cancelled event must not invite anyone off its waitlist
+    full = await make_event(organizer, capacity=1)
+    await expect(volunteer, "POST", f"/events/{full}/register", 201)
+    await expect(stranger, "POST", f"/events/{full}/register", 201)
+    await expect(organizer, "PATCH", f"/events/{full}", 200, json={"status": "cancelled"})
+    await expect(volunteer, "DELETE", f"/events/{full}/register", 200)
+    notices = (await stranger.get(f"{API}/notifications")).json()
+    assert not any("off the waitlist" in n["title"] for n in notices)
+    print("OK points only go to people who signed up and came, and corrections undo them")
+
+    for client in (volunteer, stranger):
+        await client.aclose()
+
+
+async def check_simultaneous_requests(
+    admin: httpx.AsyncClient, organizer: httpx.AsyncClient
+) -> None:
+    async def together(*requests) -> list[int]:
+        return sorted(r.status_code for r in await asyncio.gather(*requests))
+
+    people = [await make_user() for _ in range(6)]
+    first, first_id = people[0], await user_id(people[0])
+
+    for _ in range(3):
+        event = await make_event(organizer, capacity=2)
+        codes = await together(*(p.post(f"{API}/events/{event}/register") for p in people))
+        assert codes == [201] * 6, codes
+        detail = (await organizer.get(f"{API}/events/{event}")).json()
+        assert detail["registered_count"] == 2, detail
+        # Everyone with a spot leaves at once: two people move up, never more
+        await together(*(p.delete(f"{API}/events/{event}/register") for p in people[:3]))
+        detail = (await organizer.get(f"{API}/events/{event}")).json()
+        assert detail["registered_count"] == 2, detail
+
+    event = await make_event(organizer, points_reward=50, **under_way())
+    codes = await together(*(first.post(f"{API}/events/{event}/register") for _ in range(5)))
+    assert codes == [201, 409, 409, 409, 409], codes
+
+    present = {"user_id": first_id, "status": "present"}
+    codes = await together(
+        *(organizer.post(f"{API}/events/{event}/attendance", json=present) for _ in range(5))
+    )
+    assert codes == [201] * 5, codes
+    assert await balance(first) == 50
+
+    spend = {"amount": 50, "description": "Reward"}
+    codes = await together(*(first.post(f"{API}/points/me/redeem", json=spend) for _ in range(5)))
+    assert codes.count(400) == 4 and await balance(first) == 0, codes
+
+    # The same volunteers marked at two events at once, in opposite order,
+    # each earning the same badge
+    badge = {"name": f"Badge {uuid.uuid4().hex[:8]}", "description": "Test", "criteria_value": 1}
+    badge["criteria_type"] = "events_attended"
+    await expect(admin, "POST", "/badges", 201, json=badge)
+    await expect(admin, "POST", "/badges", 409, json=badge)
+    ids = [await user_id(p) for p in people[1:]]
+    pair = [await make_event(organizer, **under_way()) for _ in range(2)]
+    for event in pair:
+        for person in people[1:]:
+            await expect(person, "POST", f"/events/{event}/register", 201)
+    codes = await together(
+        *(
+            organizer.post(
+                f"{API}/events/{event}/attendance/bulk",
+                json={"records": [{"user_id": i, "status": "present"} for i in order]},
+            )
+            for event, order in zip(pair, (ids, ids[::-1]))
+        )
+    )
+    assert max(codes) < 300, codes
+    for person in people[1:]:
+        names = [b["badge"]["name"] for b in (await person.get(f"{API}/badges/me")).json()]
+        assert names.count(badge["name"]) == 1, names
+        assert await balance(person) == 20
+    print("OK simultaneous requests can't overbook, double-award or double-spend")
+
+    for person in people:
+        await person.aclose()
+
+
+async def check_login_and_logout() -> None:
+    def new_client(cookies=None) -> httpx.AsyncClient:
+        return httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test", cookies=cookies
+        )
+
+    person = await make_user()
+    email = (await person.get(f"{API}/auth/me")).json()["email"]
+    right = {"email": email, "password": "TestPass123"}
+    wrong = {"email": email, "password": "not-the-password"}
+    guesser = new_client()
+
+    # Nine mistakes are fine, and logging in starts the count again
+    for _ in range(2):
+        for _ in range(9):
+            await expect(guesser, "POST", "/auth/login", 401, json=wrong)
+        await expect(guesser, "POST", "/auth/login", 200, json=right)
+    # Guessing many at once doesn't get around the limit, nor does changing case
+    guesses = [{**wrong, "email": email.upper() if n % 2 else email} for n in range(14)]
+    results = await asyncio.gather(*(guesser.post(f"{API}/auth/login", json=g) for g in guesses))
+    codes = [r.status_code for r in results]
+    assert codes.count(401) <= 10 and set(codes) == {401, 429}, codes
+    for _ in range(10 - codes.count(401)):
+        await expect(guesser, "POST", "/auth/login", 401, json=wrong)
+    r = await guesser.post(f"{API}/auth/login", json=right)
+    assert r.status_code == 429 and int(r.headers["Retry-After"]) > 0, r.text
+    await expect(person, "GET", "/auth/me", 200)  # already logged in: unaffected
+    nobody = {"email": f"{uuid.uuid4().hex}@example.com", "password": "x"}
+    codes = [(await guesser.post(f"{API}/auth/login", json=nobody)).status_code for _ in range(11)]
+    assert codes == [401] * 10 + [429], codes  # same answer, so it doesn't reveal accounts
+    print("OK password guessing is limited")
+
+    # Copies of both tokens must stop working when the person logs out
+    person = await make_user()
+    creds = {"email": (await person.get(f"{API}/auth/me")).json()["email"], "password": "TestPass123"}
+    phone = new_client()
+    await expect(phone, "POST", "/auth/login", 200, json=creds)
+    copy = new_client(httpx.Cookies(person.cookies))
+    await expect(copy, "GET", "/auth/me", 200)
+    await expect(copy, "POST", "/auth/refresh", 200)
+    await expect(person, "POST", "/auth/logout", 204)
+    await expect(copy, "GET", "/auth/me", 401)
+    await expect(copy, "POST", "/auth/refresh", 401)
+    await expect(copy, "GET", "/events", 200)  # public pages still work
+    await expect(phone, "GET", "/auth/me", 200)  # other devices stay logged in
+    print("OK logging out ends that session everywhere, and only that one")
+
+    for client in (person, guesser, phone, copy):
+        await client.aclose()
+
+
+async def check_input(admin: httpx.AsyncClient, organizer: httpx.AsyncClient) -> None:
+    good = {
+        "title": "Test event", "description": "Test", "category": "Other", "dzongkhag": "Thimphu",
+        "start_datetime": "2030-01-01T09:00:00Z", "end_datetime": "2030-01-01T12:00:00Z",
+    }
+    event = await make_event(organizer)
+    for bad in (
+        {"title": "     "}, {"description": " "}, {"category": ""}, {"dzongkhag": ""},
+        {"title": "bad\x00title"}, {"location_detail": "x" * 301},
+        {"capacity": 0}, {"capacity": -5}, {"capacity": 2**31},
+        {"points_reward": -1}, {"points_reward": 101}, {"points_reward": 10**6},
+        {"end_datetime": "2030-01-01T09:00:00Z"}, {"end_datetime": "2029-01-01T09:00:00Z"},
+        {"start_datetime": "2030-01-01T09:00:00"},
+        {"image_url": "javascript:alert(1)"}, {"image_url": "//example.com/a.png"},
+        {"image_url": "https://example.com/" + "a" * 500},
+    ):
+        for method, path, body in (
+            ("POST", "/events", {**good, **bad}), ("PATCH", f"/events/{event}", bad)
+        ):
+            r = await organizer.request(method, f"{API}{path}", json=body)
+            assert r.status_code in (400, 422), f"{method} {bad}: {r.status_code} {r.text}"
+    required = ("title", "description", "category", "dzongkhag", "start_datetime",
+                "end_datetime", "points_reward", "status")
+    for field in required:
+        await expect(organizer, "PATCH", f"/events/{event}", 422, json={field: None})
+    clear = {"capacity": None, "image_url": None, "location_detail": None, "points_reward": 100}
+    await expect(organizer, "PATCH", f"/events/{event}", 200, json=clear)
+    image = {"image_url": "/uploads/events/a.jpg"}
+    await expect(organizer, "PATCH", f"/events/{event}", 200, json=image)
+    unknown_place = {"location_id": str(uuid.uuid4())}
+    await expect(organizer, "PATCH", f"/events/{event}", 409, json=unknown_place)
+    await expect(organizer, "PATCH", f"/events/{event}", 200, json={"status": "cancelled"})
+    await expect(organizer, "PATCH", f"/events/{event}", 409, json={"status": "published"})
+
+    await expect(organizer, "PUT", "/users/me", 422, json={"full_name": None})
+    await expect(organizer, "GET", "/events", 422, params={"q": "a\x00b"})
+    adjust = {"user_id": await user_id(organizer), "amount": 5, "description": "Test"}
+    await expect(admin, "POST", "/points/adjust", 404, json={**adjust, "user_id": str(uuid.uuid4())})
+    await expect(admin, "POST", "/points/adjust", 422, json={**adjust, "amount": 2**31})
+    huge = {"amount": 2**31, "description": "Test"}
+    await expect(organizer, "POST", "/points/me/redeem", 422, json=huge)
+    for password in ("Test\x00Pass123", "x" * 200):
+        login = {"email": "someone@example.com", "password": password}
+        await expect(organizer, "POST", "/auth/login", 422, json=login)
+    print("OK invalid input is refused with a clear answer")
 
 
 async def main() -> None:
@@ -143,13 +383,6 @@ async def main() -> None:
     await expect(waitlisted, "POST", f"/events/{event}/register", 201)
     await expect(admin, "DELETE", f"/events/{event}", 409)
 
-    walk_in = await make_event(organizer)
-    user_id = (await waitlisted.get(f"{API}/auth/me")).json()["id"]
-    r = await organizer.post(
-        f"{API}/events/{walk_in}/attendance", json={"user_id": user_id, "status": "present"}
-    )
-    if r.status_code == 201:  # attendance without a registration is allowed
-        await expect(admin, "DELETE", f"/events/{walk_in}", 409)
     print("OK only admins can delete, and only events nobody took part in")
 
     # Cancellation
@@ -216,6 +449,11 @@ async def main() -> None:
     await expect(admin, "GET", f"/users/{other_id}", 404)  # deactivated
     await expect(organizer, "GET", "/users", 403)
     print("OK lists page without gaps or repeats and report correct totals")
+
+    await check_points_and_attendance(admin, organizer)
+    await check_simultaneous_requests(admin, organizer)
+    await check_login_and_logout()
+    await check_input(admin, organizer)
 
     for client in (admin, organizer, other, anonymous, registered, waitlisted, withdrawn):
         await client.aclose()

@@ -22,5 +22,9 @@ class UnauthorizedError(DomainError):
     pass
 
 
+class TooManyAttemptsError(DomainError):
+    pass
+
+
 class ForbiddenError(DomainError):
     pass

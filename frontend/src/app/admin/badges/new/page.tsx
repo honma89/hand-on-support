@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { isAxiosError } from "axios";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -12,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useCreateBadge } from "@/lib/hooks/use-rewards";
+import { getErrorMessage } from "@/lib/hooks/use-toast";
 
 const criteriaTypes = [
   { value: "events_attended", label: "Events attended (count of present attendance)" },
@@ -48,9 +48,6 @@ export default function NewBadgePage() {
     router.push("/admin/badges");
   });
 
-  const serverError = isAxiosError(createBadge.error)
-    ? (createBadge.error.response?.data?.detail as string | undefined)
-    : undefined;
 
   return (
     <main className="min-h-screen bg-background px-margin-mobile md:px-margin-desktop py-xl">
@@ -124,7 +121,7 @@ export default function NewBadgePage() {
 
           {createBadge.isError && (
             <p className="text-sm text-error">
-              {serverError || "Could not create the badge. Please check the form and try again."}
+              {getErrorMessage(createBadge.error, "Could not create the badge. Please check the form and try again.")}
             </p>
           )}
 

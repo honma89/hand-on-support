@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime, timedelta, timezone
 from enum import StrEnum
 from typing import Any
@@ -40,22 +41,23 @@ def _create_token(
     return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
 
 
-def create_access_token(user_id: str, role: str) -> str:
+def create_access_token(user_id: str, role: str, session_id: str) -> str:
     """Short-lived token sent as a Bearer/cookie for authenticating API calls."""
     return _create_token(
         subject=user_id,
         token_type=TokenType.ACCESS,
         expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
-        extra_claims={"role": role},
+        extra_claims={"role": role, "sid": session_id},
     )
 
 
-def create_refresh_token(user_id: str) -> str:
+def create_refresh_token(user_id: str, session_id: str) -> str:
     """Long-lived token, stored only in an HttpOnly cookie, used to mint new access tokens."""
     return _create_token(
         subject=user_id,
         token_type=TokenType.REFRESH,
         expires_delta=timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
+        extra_claims={"sid": session_id},
     )
 
 
@@ -64,4 +66,15 @@ def decode_token(token: str) -> dict[str, Any] | None:
     try:
         return jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
     except JWTError:
+        return None
+
+
+def read_token(token: str | None, expected_type: TokenType) -> tuple[uuid.UUID, uuid.UUID] | None:
+    """(user id, session id) from a valid token of the expected type, else None."""
+    payload = decode_token(token) if token else None
+    if not payload or payload.get("type") != expected_type.value:
+        return None
+    try:
+        return uuid.UUID(payload["sub"]), uuid.UUID(payload["sid"])
+    except (KeyError, ValueError):
         return None

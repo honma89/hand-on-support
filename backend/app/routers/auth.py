@@ -2,10 +2,11 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.exceptions import ConflictError, UnauthorizedError
-from app.core.security import TokenType, create_access_token, decode_token
+from app.core.exceptions import ConflictError, TooManyAttemptsError, UnauthorizedError
 from app.db.session import get_db
-from app.deps import CurrentUser, get_user_repository
+from app.deps import CurrentUser
+from app.repositories.auth_session_repository import AuthSessionRepository
+from app.repositories.login_attempt_repository import LoginAttemptRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
 from app.schemas.user import UserPublic
@@ -47,22 +48,24 @@ def _clear_auth_cookies(response: Response) -> None:
     response.delete_cookie(REFRESH_COOKIE_NAME, path="/api/v1/auth")
 
 
+def get_auth_service(db: AsyncSession = Depends(get_db)) -> AuthService:
+    return AuthService(UserRepository(db), AuthSessionRepository(db), LoginAttemptRepository(db))
+
+
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 async def register(
     data: RegisterRequest,
     response: Response,
     db: AsyncSession = Depends(get_db),
-    user_repo: UserRepository = Depends(get_user_repository),
+    service: AuthService = Depends(get_auth_service),
 ):
-    service = AuthService(user_repo)
     try:
         user = await service.register(data)
-        await db.commit()
     except ConflictError as e:
-        await db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=e.message)
+    access_token, refresh_token = await service.start_session(user)
+    await db.commit()
 
-    access_token, refresh_token = service.issue_tokens(user)
     _set_auth_cookies(response, access_token, refresh_token)
     return TokenResponse(access_token=access_token, user=UserPublic.model_validate(user))
 
@@ -71,15 +74,22 @@ async def register(
 async def login(
     data: LoginRequest,
     response: Response,
-    user_repo: UserRepository = Depends(get_user_repository),
+    db: AsyncSession = Depends(get_db),
+    service: AuthService = Depends(get_auth_service),
 ):
-    service = AuthService(user_repo)
     try:
         user = await service.authenticate(data.email, data.password)
     except UnauthorizedError as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=e.message)
+    except TooManyAttemptsError as e:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=e.message,
+            headers={"Retry-After": str(settings.LOGIN_WINDOW_MINUTES * 60)},
+        )
+    access_token, refresh_token = await service.start_session(user)
+    await db.commit()
 
-    access_token, refresh_token = service.issue_tokens(user)
     _set_auth_cookies(response, access_token, refresh_token)
     return TokenResponse(access_token=access_token, user=UserPublic.model_validate(user))
 
@@ -88,46 +98,34 @@ async def login(
 async def refresh(
     response: Response,
     refresh_token: str | None = Cookie(default=None, alias=REFRESH_COOKIE_NAME),
-    user_repo: UserRepository = Depends(get_user_repository),
+    db: AsyncSession = Depends(get_db),
+    service: AuthService = Depends(get_auth_service),
 ):
     """
-    Mints a new access token (and rotates the refresh token) from a valid
-    refresh cookie. This is what lets the frontend keep a user logged in
-    silently after the short-lived access token expires.
+    Mints a new access token (and extends the session) from a valid refresh
+    cookie. This is what lets the frontend keep a user logged in silently
+    after the short-lived access token expires.
     """
-    unauthorized = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired refresh token."
-    )
-
-    if not refresh_token:
-        raise unauthorized
-
-    payload = decode_token(refresh_token)
-    if not payload or payload.get("type") != TokenType.REFRESH.value:
-        raise unauthorized
-
-    user_id = payload.get("sub")
-    if not user_id:
-        raise unauthorized
-
-    import uuid as _uuid
-
     try:
-        user = await user_repo.get_by_id(_uuid.UUID(user_id))
-    except ValueError:
-        raise unauthorized
+        user, access_token, new_refresh_token = await service.renew_session(refresh_token)
+    except UnauthorizedError as e:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=e.message)
+    await db.commit()
 
-    if not user or not user.is_active:
-        raise unauthorized
-
-    service = AuthService(user_repo)
-    access_token, new_refresh_token = service.issue_tokens(user)
     _set_auth_cookies(response, access_token, new_refresh_token)
     return TokenResponse(access_token=access_token, user=UserPublic.model_validate(user))
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-async def logout(response: Response):
+async def logout(
+    response: Response,
+    refresh_token: str | None = Cookie(default=None, alias=REFRESH_COOKIE_NAME),
+    access_token: str | None = Cookie(default=None, alias=ACCESS_COOKIE_NAME),
+    db: AsyncSession = Depends(get_db),
+    service: AuthService = Depends(get_auth_service),
+):
+    await service.end_session(refresh_token, access_token)
+    await db.commit()
     _clear_auth_cookies(response)
 
 

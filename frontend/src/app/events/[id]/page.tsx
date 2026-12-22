@@ -9,6 +9,7 @@ import {
   useMyRegistrations,
   useRegisterForEvent,
 } from "@/lib/hooks/use-events";
+import { toast } from "@/lib/hooks/use-toast";
 
 function formatDateRange(startIso: string, endIso: string) {
   const start = new Date(startIso);
@@ -52,6 +53,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
     );
   }
 
+  const hasEnded = new Date(event.end_datetime) <= new Date();
   const isFull = event.spots_remaining !== null && event.spots_remaining <= 0;
 
   return (
@@ -98,11 +100,17 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
           </p>
         )}
 
-        {user && !myRegistration && (
+        {user && !myRegistration && hasEnded && (
+          <p className="font-body-md text-body-md text-on-surface-variant">
+            This event has already finished.
+          </p>
+        )}
+
+        {user && !myRegistration && !hasEnded && (
           <Button
             size="lg"
             className="rounded-full"
-            onClick={() => registerMutation.mutate()}
+            onClick={() => registerMutation.mutate(undefined, { onError: (e) => toast.error(e) })}
             disabled={registerMutation.isPending}
           >
             {registerMutation.isPending
@@ -121,7 +129,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
             <Button
               variant="outline"
               className="rounded-full"
-              onClick={() => cancelMutation.mutate()}
+              onClick={() => cancelMutation.mutate(undefined, { onError: (e) => toast.error(e) })}
               disabled={cancelMutation.isPending}
             >
               {cancelMutation.isPending ? "Cancelling…" : "Cancel registration"}

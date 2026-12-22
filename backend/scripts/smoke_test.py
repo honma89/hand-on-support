@@ -8,6 +8,7 @@ check notifications -> check admin dashboard -> check analytics.
 """
 import asyncio
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import httpx
 
@@ -84,8 +85,9 @@ async def main():
                 "description": "Community river cleanup in Thimphu",
                 "category": "Environment",
                 "dzongkhag": "Thimphu",
-                "start_datetime": "2026-08-15T09:00:00Z",
-                "end_datetime": "2026-08-15T13:00:00Z",
+                # Already under way, so attendance can be marked.
+                "start_datetime": (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(),
+                "end_datetime": (datetime.now(timezone.utc) + timedelta(hours=3)).isoformat(),
                 "capacity": 20,
                 "points_reward": 25,
             },

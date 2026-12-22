@@ -1,9 +1,11 @@
 import uuid
 from datetime import datetime
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.models.enums import UserRole
+from app.schemas.validation import NotNull
 
 
 class UserPublic(BaseModel):
@@ -45,7 +47,9 @@ class UserProfile(BaseModel):
 class UserUpdate(BaseModel):
     """Fields a user may edit on their own profile (Module 2)."""
 
-    full_name: str | None = Field(default=None, min_length=2, max_length=150)
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    full_name: Annotated[str | None, NotNull] = Field(default=None, min_length=2, max_length=150)
     phone_number: str | None = Field(default=None, max_length=20)
     dzongkhag: str | None = Field(default=None, max_length=100)
     bio: str | None = Field(default=None, max_length=1000)
@@ -56,5 +60,5 @@ class UserUpdate(BaseModel):
 class AdminUserUpdate(UserUpdate):
     """Additional fields only an admin may change."""
 
-    role: UserRole | None = None
-    is_active: bool | None = None
+    role: Annotated[UserRole | None, NotNull] = None
+    is_active: Annotated[bool | None, NotNull] = None

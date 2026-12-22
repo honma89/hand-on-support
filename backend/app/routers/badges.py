@@ -1,6 +1,7 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import ConflictError
 from app.db.session import get_db
 from app.deps import CurrentUser, require_admin
 from app.repositories.attendance_repository import AttendanceRepository
@@ -47,12 +48,15 @@ async def create_badge(
     db: AsyncSession = Depends(get_db),
     service: BadgeService = Depends(get_badge_service),
 ):
-    badge = await service.create_badge(
-        name=data.name,
-        description=data.description,
-        icon=data.icon,
-        criteria_type=data.criteria_type,
-        criteria_value=data.criteria_value,
-    )
+    try:
+        badge = await service.create_badge(
+            name=data.name,
+            description=data.description,
+            icon=data.icon,
+            criteria_type=data.criteria_type,
+            criteria_value=data.criteria_value,
+        )
+    except ConflictError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=e.message)
     await db.commit()
     return badge

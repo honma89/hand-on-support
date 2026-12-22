@@ -16,6 +16,20 @@ class EventRepository:
     async def get_by_id(self, event_id: uuid.UUID) -> Event | None:
         return await self.db.get(Event, event_id)
 
+    async def get_for_update(self, event_id: uuid.UUID) -> Event | None:
+        """
+        Loads an event and locks it until the transaction ends, so requests
+        that change its sign-ups or attendance run one at a time. Without this,
+        simultaneous sign-ups can all see the same last free seat.
+        """
+        result = await self.db.execute(
+            select(Event)
+            .where(Event.id == event_id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+        return result.scalar_one_or_none()
+
     async def create(self, event: Event) -> Event:
         self.db.add(event)
         await self.db.flush()
