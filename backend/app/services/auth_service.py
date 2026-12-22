@@ -41,7 +41,7 @@ class AuthService:
             raise ConflictError("An account with this email already exists.")
 
         user = User(
-            email=data.email,
+            email=data.email.lower(),
             hashed_password=hash_password(data.password),
             full_name=data.full_name,
             phone_number=data.phone_number,

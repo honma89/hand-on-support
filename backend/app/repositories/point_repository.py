@@ -61,13 +61,16 @@ class PointRepository:
     ) -> list[tuple[uuid.UUID, int]]:
         """Returns [(user_id, total_points), ...] sorted descending, optionally
         restricted to transactions created since a given datetime (for
-        monthly/weekly leaderboards)."""
-        query = select(
-            PointTransaction.user_id, func.sum(PointTransaction.amount).label("total")
-        ).group_by(PointTransaction.user_id)
+        monthly/weekly leaderboards). Deactivated accounts are left out."""
+        query = (
+            select(PointTransaction.user_id, func.sum(PointTransaction.amount).label("total"))
+            .join(User, User.id == PointTransaction.user_id)
+            .where(User.is_active)
+            .group_by(PointTransaction.user_id)
+        )
         if since is not None:
             query = query.where(PointTransaction.created_at >= since)
-        query = query.order_by(func.sum(PointTransaction.amount).desc()).limit(limit)
+        query = query.order_by(func.sum(PointTransaction.amount).desc(), PointTransaction.user_id).limit(limit)
         result = await self.db.execute(query)
         return [(row.user_id, int(row.total)) for row in result.all()]
 
@@ -76,10 +79,15 @@ class PointRepository:
         transactions at all yet). Counts how many other users out-earn them
         rather than materializing the full ranking, so it stays cheap
         regardless of how many volunteers are registered."""
-        totals_query = select(
-            PointTransaction.user_id.label("user_id"),
-            func.sum(PointTransaction.amount).label("total"),
-        ).group_by(PointTransaction.user_id)
+        totals_query = (
+            select(
+                PointTransaction.user_id.label("user_id"),
+                func.sum(PointTransaction.amount).label("total"),
+            )
+            .join(User, User.id == PointTransaction.user_id)
+            .where(User.is_active)
+            .group_by(PointTransaction.user_id)
+        )
         if since is not None:
             totals_query = totals_query.where(PointTransaction.created_at >= since)
         totals = totals_query.subquery()

@@ -1,6 +1,7 @@
 "use client";
 
-import { use } from "react";
+import { use, useState } from "react";
+import { EventStatusBadge } from "@/components/events/event-status-badge";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/lib/hooks/use-auth";
 import {
@@ -33,6 +34,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
   const { data: user } = useCurrentUser();
   const { data: myRegistrations } = useMyRegistrations();
   const registerMutation = useRegisterForEvent(id);
+  const [imageFailed, setImageFailed] = useState(false);
   const cancelMutation = useCancelRegistration(id);
 
   const myRegistration = myRegistrations?.find((r) => r.event_id === id && r.status !== "cancelled");
@@ -53,15 +55,38 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
     );
   }
 
-  const hasEnded = new Date(event.end_datetime) <= new Date();
+  const isOver =
+    event.status === "cancelled" ||
+    event.status === "completed" ||
+    new Date(event.end_datetime) <= new Date();
+  const closedMessage =
+    event.status === "cancelled"
+      ? "This event has been cancelled."
+      : isOver
+        ? "This event has already finished."
+        : event.status === "draft"
+          ? "This event isn't open for registration right now."
+          : null;
   const isFull = event.spots_remaining !== null && event.spots_remaining <= 0;
 
   return (
     <main className="min-h-screen bg-background px-margin-mobile md:px-margin-desktop py-xl">
       <div className="max-w-3xl mx-auto">
-        <span className="inline-flex bg-secondary-container/10 text-secondary px-sm py-xs rounded-full font-label-md text-label-md mb-sm">
-          {event.category}
-        </span>
+        {event.image_url && !imageFailed && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={event.image_url}
+            alt={`${event.title} event photo`}
+            onError={() => setImageFailed(true)}
+            className="mb-md h-56 w-full rounded-xl object-cover md:h-80"
+          />
+        )}
+        <div className="mb-sm flex flex-wrap items-center gap-xs">
+          <span className="inline-flex bg-secondary-container/10 text-secondary px-sm py-xs rounded-full font-label-md text-label-md">
+            {event.category}
+          </span>
+          {event.status !== "published" && <EventStatusBadge status={event.status} />}
+        </div>
         <h1 className="font-display-lg text-headline-lg md:text-display-lg text-on-surface mb-md">
           {event.title}
         </h1>
@@ -94,19 +119,17 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
           </p>
         </div>
 
-        {!user && (
+        {closedMessage && (
+          <p className="mb-md font-body-md text-body-md text-on-surface">{closedMessage}</p>
+        )}
+
+        {!user && !closedMessage && (
           <p className="font-body-md text-body-md text-on-surface-variant">
             Log in to register for this event.
           </p>
         )}
 
-        {user && !myRegistration && hasEnded && (
-          <p className="font-body-md text-body-md text-on-surface-variant">
-            This event has already finished.
-          </p>
-        )}
-
-        {user && !myRegistration && !hasEnded && (
+        {user && !myRegistration && !closedMessage && (
           <Button
             size="lg"
             className="rounded-full"
@@ -121,7 +144,8 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
           </Button>
         )}
 
-        {user && myRegistration && (
+        {/* Unpublishing keeps people's spots, so they can still give theirs up. */}
+        {user && myRegistration && !isOver && (
           <div className="flex items-center gap-sm">
             <span className="rounded-full bg-primary-container/20 px-sm py-xs font-label-md text-label-md text-primary">
               {myRegistration.status === "waitlisted" ? "You're on the waitlist" : "You're registered"}

@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
+import { toast } from "@/lib/hooks/use-toast";
 import { fetchPage } from "@/lib/pagination";
 import type { User, UserRole } from "@/lib/types";
 
@@ -29,6 +30,7 @@ export function useUpdateUser() {
   return useMutation({
     mutationFn: async ({ userId, data }: { userId: string; data: AdminUserUpdateInput }) =>
       (await apiClient.put<User>(`/users/${userId}`, data)).data,
+    onError: (error) => toast.error(error),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
       queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] });

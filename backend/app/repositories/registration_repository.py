@@ -59,14 +59,17 @@ class RegistrationRepository:
         result = await self.db.execute(query.order_by(EventRegistration.created_at.asc()))
         return list(result.scalars().all())
 
-    async def get_earliest_waitlisted(self, event_id: uuid.UUID) -> EventRegistration | None:
+    async def list_waitlisted(
+        self, event_id: uuid.UUID, limit: int | None = None
+    ) -> list[EventRegistration]:
+        """People waiting for a spot, longest-waiting first. No limit means everyone."""
         result = await self.db.execute(
             select(EventRegistration)
             .where(
                 EventRegistration.event_id == event_id,
                 EventRegistration.status == RegistrationStatus.WAITLISTED,
             )
-            .order_by(EventRegistration.created_at.asc())
-            .limit(1)
+            .order_by(EventRegistration.created_at.asc(), EventRegistration.id)
+            .limit(limit)
         )
-        return result.scalar_one_or_none()
+        return list(result.scalars().all())

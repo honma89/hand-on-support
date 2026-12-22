@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from app.models.enums import EventStatus, NotificationType, RegistrationStatus, UserRole
@@ -10,6 +10,14 @@ from app.repositories.event_repository import EventRepository
 from app.repositories.registration_repository import RegistrationRepository
 from app.schemas.event import EventCreate, EventDetail, EventPublic, EventUpdate
 from app.services.notification_service import NotificationService
+from app.services.waitlist_service import WaitlistService
+
+# Bhutan has one time zone and no daylight saving.
+BHUTAN_TIME = timezone(timedelta(hours=6))
+
+
+def _time_and_place(event: Event) -> tuple[datetime, datetime, str, str | None]:
+    return event.start_datetime, event.end_datetime, event.dzongkhag, event.location_detail
 
 
 class EventService:
@@ -24,6 +32,7 @@ class EventService:
         self.registration_repo = registration_repo
         self.notification_service = notification_service
         self.address_repo = address_repo
+        self.waitlist = WaitlistService(event_repo, registration_repo, notification_service)
 
     @staticmethod
     def _assert_can_manage(event: Event, actor: User) -> None:
@@ -123,6 +132,7 @@ class EventService:
         # Everyone was told it's off and may have made other plans.
         if was_cancelled and changes.get("status", event.status) != EventStatus.CANCELLED:
             raise ConflictError("A cancelled event can't be reopened. Create a new one instead.")
+        before = _time_and_place(event)
         for field, value in changes.items():
             setattr(event, field, value)
         if changes.keys() & {"start_datetime", "end_datetime"}:
@@ -130,19 +140,43 @@ class EventService:
 
         event = await self.event_repo.save(event)
         if event.status == EventStatus.CANCELLED and not was_cancelled:
-            await self._notify_cancelled(event)
+            await self._notify_participants(
+                event,
+                NotificationType.EVENT_CANCELLED,
+                "Event cancelled",
+                f'"{event.title}" has been cancelled.',
+            )
+        is_ahead = event.end_datetime > datetime.now(timezone.utc)
+        if (
+            _time_and_place(event) != before
+            and is_ahead
+            and event.status in (EventStatus.DRAFT, EventStatus.PUBLISHED)
+        ):
+            start = event.start_datetime.astimezone(BHUTAN_TIME)
+            place = ", ".join(filter(None, (event.location_detail, event.dzongkhag)))
+            await self._notify_participants(
+                event,
+                NotificationType.GENERAL,
+                "Event details changed",
+                f'"{event.title}" has a new time or place. It now starts on '
+                f"{start:%d %B %Y at %H:%M} (Bhutan time) in {place}.",
+            )
+        # A higher capacity may have made room.
+        await self.waitlist.fill_free_spots(event)
         return event
 
-    async def _notify_cancelled(self, event: Event) -> None:
-        """Tells everyone still signed up (including the waitlist) that the event is off."""
+    async def _notify_participants(
+        self, event: Event, type: NotificationType, title: str, message: str
+    ) -> None:
+        """Tells everyone still signed up, including the waitlist."""
         for registration in await self.registration_repo.list_for_event(event.id):
             if registration.status == RegistrationStatus.CANCELLED:
                 continue
             await self.notification_service.notify(
                 user_id=registration.user_id,
-                type=NotificationType.EVENT_CANCELLED,
-                title="Event cancelled",
-                message=f'"{event.title}" has been cancelled.',
+                type=type,
+                title=title,
+                message=message,
                 related_entity_id=event.id,
             )
 

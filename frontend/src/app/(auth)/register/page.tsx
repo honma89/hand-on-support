@@ -10,37 +10,26 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { apiClient } from "@/lib/api-client";
+import { EVENT_DISTRICTS } from "@/lib/constants/bhutan";
 import { useRegister } from "@/lib/hooks/use-auth";
+import { getErrorMessage, toast } from "@/lib/hooks/use-toast";
 
 const registerSchema = z.object({
-  full_name: z.string().min(2, "Enter your full name"),
+  full_name: z.string().trim().min(2, "Enter your full name").max(150, "That name is too long"),
   email: z.string().email("Enter a valid email address"),
-  phone_number: z.string().optional(),
-  password: z.string().min(8, "Password must be at least 8 characters"),
+  phone_number: z.string().max(20, "That phone number is too long").optional(),
+  password: z
+    .string()
+    .min(8, "Password must be at least 8 characters")
+    .max(128, "Password must be at most 128 characters"),
   dzongkhag: z.string().optional(),
-  bio: z.string().optional(),
+  bio: z.string().max(1000, "Please keep this under 1,000 characters").optional(),
   agree: z.literal(true, {
     errorMap: () => ({ message: "You must accept the declaration to continue" }),
   }),
 });
 
 type RegisterForm = z.infer<typeof registerSchema>;
-
-const dzongkhags = [
-  "Thimphu",
-  "Paro",
-  "Punakha",
-  "Wangdue Phodrang",
-  "Bumthang",
-  "Trongsa",
-  "Mongar",
-  "Trashigang",
-  "Samdrup Jongkhar",
-  "Chukha",
-  "Haa",
-  "Gasa",
-  "Other",
-];
 
 const steps = [
   { key: "personal", label: "Personal Info", icon: "person" },
@@ -72,19 +61,27 @@ export default function RegisterPage() {
   const goBack = () => setStep((s) => Math.max(s - 1, 0));
 
   const onSubmit = handleSubmit(async (data) => {
-    await registerUser.mutateAsync({
-      email: data.email,
-      password: data.password,
-      full_name: data.full_name,
-      phone_number: data.phone_number || undefined,
-    });
+    try {
+      await registerUser.mutateAsync({
+        email: data.email,
+        password: data.password,
+        full_name: data.full_name,
+        phone_number: data.phone_number || undefined,
+      });
+    } catch {
+      return; // shown above the button
+    }
     // Registration only accepts core auth fields; address/bio are saved as
     // a follow-up profile update once the session cookie is set.
     if (data.dzongkhag || data.bio) {
-      await apiClient.put("/users/me", {
-        dzongkhag: data.dzongkhag || undefined,
-        bio: data.bio || undefined,
-      });
+      try {
+        await apiClient.put("/users/me", {
+          dzongkhag: data.dzongkhag || undefined,
+          bio: data.bio || undefined,
+        });
+      } catch (error) {
+        toast.error("Your account is ready, but your profile wasn't saved", getErrorMessage(error));
+      }
     }
   });
 
@@ -151,6 +148,9 @@ export default function RegisterPage() {
             <div className="space-y-xs">
               <Label htmlFor="phone_number">Phone number (optional)</Label>
               <Input id="phone_number" placeholder="17123456" {...register("phone_number")} />
+              {errors.phone_number && (
+                <p className="text-sm text-error">{errors.phone_number.message}</p>
+              )}
             </div>
             <div className="space-y-xs">
               <Label htmlFor="password">Password</Label>
@@ -170,7 +170,7 @@ export default function RegisterPage() {
                 {...register("dzongkhag")}
               >
                 <option value="">Select your dzongkhag</option>
-                {dzongkhags.map((d) => (
+                {EVENT_DISTRICTS.map((d) => (
                   <option key={d} value={d}>
                     {d}
                   </option>
@@ -186,6 +186,7 @@ export default function RegisterPage() {
                 className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 {...register("bio")}
               />
+              {errors.bio && <p className="text-sm text-error">{errors.bio.message}</p>}
             </div>
           </div>
         )}
@@ -208,7 +209,7 @@ export default function RegisterPage() {
 
             {registerUser.isError && (
               <p className="text-sm text-error">
-                Could not create your account. That email may already be registered.
+                {getErrorMessage(registerUser.error)}
               </p>
             )}
           </div>

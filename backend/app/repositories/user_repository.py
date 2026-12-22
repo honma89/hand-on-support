@@ -15,8 +15,30 @@ class UserRepository:
         return await self.db.get(User, user_id)
 
     async def get_by_email(self, email: str) -> User | None:
-        result = await self.db.execute(select(User).where(User.email == email))
+        """
+        Ignores capital letters. New accounts are stored in lower case; the
+        ordering only matters for older ones that differ by case alone.
+        """
+        result = await self.db.execute(
+            select(User)
+            .where(func.lower(User.email) == email.lower())
+            .order_by((User.email == email).desc())
+            .limit(1)
+        )
         return result.scalar_one_or_none()
+
+    async def lock_active_admin_ids(self) -> set[uuid.UUID]:
+        """
+        Locks the active admins until the transaction ends, so two of them
+        can't remove each other at the same moment and leave none.
+        """
+        result = await self.db.execute(
+            select(User.id)
+            .where(User.role == UserRole.ADMIN, User.is_active)
+            .order_by(User.id)
+            .with_for_update(key_share=True)
+        )
+        return set(result.scalars().all())
 
     async def create(self, user: User) -> User:
         self.db.add(user)

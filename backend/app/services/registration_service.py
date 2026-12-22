@@ -1,6 +1,8 @@
 import uuid
 from datetime import datetime, timezone
 
+from sqlalchemy import func
+
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.models.enums import EventStatus, NotificationType, RegistrationStatus, UserRole
 from app.models.event_registration import EventRegistration
@@ -8,6 +10,7 @@ from app.models.user import User
 from app.repositories.event_repository import EventRepository
 from app.repositories.registration_repository import RegistrationRepository
 from app.services.notification_service import NotificationService
+from app.services.waitlist_service import WaitlistService
 
 
 class RegistrationService:
@@ -20,6 +23,7 @@ class RegistrationService:
         self.registration_repo = registration_repo
         self.event_repo = event_repo
         self.notification_service = notification_service
+        self.waitlist = WaitlistService(event_repo, registration_repo, notification_service)
 
     async def register_for_event(self, event_id: uuid.UUID, user: User) -> EventRegistration:
         # Locked, so simultaneous sign-ups can't share the last free seat.
@@ -42,6 +46,8 @@ class RegistrationService:
         if existing:
             # Re-registering after a previous cancellation — reuse the row.
             existing.status = new_status
+            # They're signing up now, so they join the back of the waitlist.
+            existing.created_at = func.now()
             registration = await self.registration_repo.save(existing)
         else:
             registration = EventRegistration(event_id=event_id, user_id=user.id, status=new_status)
@@ -78,25 +84,8 @@ class RegistrationService:
         registration.status = RegistrationStatus.CANCELLED
         await self.registration_repo.save(registration)
 
-        # Promote the longest-waiting waitlisted volunteer into the freed slot,
-        # unless the event is over or called off.
-        is_ongoing = (
-            event.status in (EventStatus.DRAFT, EventStatus.PUBLISHED)
-            and event.end_datetime > datetime.now(timezone.utc)
-        )
-        if was_registered and is_ongoing:
-            next_in_line = await self.registration_repo.get_earliest_waitlisted(event_id)
-            if next_in_line:
-                next_in_line.status = RegistrationStatus.REGISTERED
-                await self.registration_repo.save(next_in_line)
-                if self.notification_service:
-                    await self.notification_service.notify(
-                        user_id=next_in_line.user_id,
-                        type=NotificationType.EVENT_REGISTRATION,
-                        title="You're off the waitlist!",
-                        message=f'A spot opened up in "{event.title}" and you have been registered.',
-                        related_entity_id=event_id,
-                    )
+        if was_registered:
+            await self.waitlist.fill_free_spots(event)
 
         return registration
 

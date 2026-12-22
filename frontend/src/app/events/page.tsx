@@ -1,5 +1,8 @@
 "use client";
 
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { EVENT_CATEGORIES, EVENT_DISTRICTS } from "@/lib/constants/bhutan";
 import { useEventsPage } from "@/lib/hooks/use-events";
 import { useListControls } from "@/lib/hooks/use-list-controls";
 import { EventCard } from "@/components/events/event-card";
@@ -12,15 +15,46 @@ import { EventCardGridSkeleton } from "@/components/common/loading-skeletons";
 import { Pagination } from "@/components/common/pagination";
 import { EmptyState } from "@/components/common/empty-state";
 
+/** Only values the dropdowns offer, so the page never filters by something it can't show. */
+function known(options: readonly string[], value: string | null): string {
+  return options.find((option) => option.toLowerCase() === value?.toLowerCase()) ?? "";
+}
+
 export default function EventsPage() {
-  const { filters, setFilters, search, page, setPage, isFiltered } =
-    useListControls<EventFilters>(EMPTY_EVENT_FILTERS);
+  return (
+    <Suspense fallback={null}>
+      <EventsFromLink />
+    </Suspense>
+  );
+}
+
+/** Lets links open the list already filtered, e.g. /events?category=Health or ?q=hiking. */
+function EventsFromLink() {
+  const params = useSearchParams();
+  return (
+    <EventList
+      key={params.toString()}
+      initial={{
+        ...EMPTY_EVENT_FILTERS,
+        query: params.get("q") ?? "",
+        category: known(EVENT_CATEGORIES, params.get("category")),
+        dzongkhag: known(EVENT_DISTRICTS, params.get("dzongkhag")),
+      }}
+    />
+  );
+}
+
+function EventList({ initial }: { initial: EventFilters }) {
+  const { filters, setFilters, search, page, setPage } = useListControls<EventFilters>(initial);
+  const isFiltered = !!(search || filters.category || filters.dzongkhag);
   const { data, isLoading, isError } = useEventsPage(page, {
     q: search,
     category: filters.category,
     dzongkhag: filters.dzongkhag,
     status: "published",
-    upcoming_only: true,
+    upcoming_only: filters.upcomingOnly,
+    // With past events included, "soonest" would start with the oldest.
+    sort_by: filters.upcomingOnly ? "soonest" : "latest",
   });
   const events = data?.items;
 
@@ -28,7 +62,7 @@ export default function EventsPage() {
     <main className="min-h-screen bg-background px-margin-mobile md:px-margin-desktop py-xl">
       <div className="mx-auto max-w-7xl">
         <h1 className="mb-xs font-display-lg text-headline-lg text-on-surface md:text-display-lg text-balance">
-          Upcoming Opportunities
+          {filters.upcomingOnly ? "Upcoming Opportunities" : "All Events"}
         </h1>
         <p className="mb-lg font-body-lg text-body-lg text-on-surface-variant text-pretty">
           Find a community service event near you and start earning Point Bank rewards.
@@ -55,7 +89,7 @@ export default function EventsPage() {
         {data?.total === 0 && (
           <EmptyState
             icon={isFiltered ? "search_off" : "event_busy"}
-            title={isFiltered ? "No matching events" : "No upcoming events yet"}
+            title={isFiltered ? "No matching events" : filters.upcomingOnly ? "No upcoming events yet" : "No events yet"}
             description={
               isFiltered
                 ? "Try widening your filters — a different district or category might have openings."

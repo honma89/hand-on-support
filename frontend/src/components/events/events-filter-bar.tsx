@@ -24,7 +24,7 @@ export interface EventFilters {
   category: string;
   /** Selected dzongkhag, or "" for all. */
   dzongkhag: string;
-  /** Only show events that haven't started yet. */
+  /** Only show events that haven't started yet. On by default. */
   upcomingOnly: boolean;
 }
 
@@ -32,12 +32,12 @@ export const EMPTY_EVENT_FILTERS: EventFilters = {
   query: "",
   category: "",
   dzongkhag: "",
-  upcomingOnly: false,
+  upcomingOnly: true,
 };
 
 /** Count of *facet* filters active (search is surfaced separately). */
 function countActive(f: EventFilters) {
-  return [f.category, f.dzongkhag].filter(Boolean).length + (f.upcomingOnly ? 1 : 0);
+  return [f.category, f.dzongkhag].filter(Boolean).length + (f.upcomingOnly ? 0 : 1);
 }
 
 interface FieldProps {

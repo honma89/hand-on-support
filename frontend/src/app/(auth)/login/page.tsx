@@ -70,7 +70,7 @@ function LoginFormFields() {
       </CardHeader>
       <CardContent>
         {redirectTo && (
-          <p className="mb-4 rounded-md bg-secondary/50 px-3 py-2 text-sm text-secondary-foreground">
+          <p className="mb-4 rounded-md bg-secondary-container/10 px-3 py-2 text-sm text-on-surface">
             Log in to continue to that page.
           </p>
         )}

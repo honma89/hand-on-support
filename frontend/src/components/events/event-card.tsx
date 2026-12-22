@@ -38,14 +38,13 @@ function EventCardMedia({ event, showStatus }: { event: EventPublic; showStatus:
     <div className="relative h-44 w-full overflow-hidden">
       {hasImage ? (
         <>
-          {/* Real photo. crossOrigin kept anonymous in case the card is
-              ever painted to a canvas (share images, etc.). */}
+          {/* Real photo. No crossOrigin: most image hosts don't allow it, and
+              the browser would then refuse to show the picture. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={event.image_url as string}
             alt={`${event.title} event photo`}
             loading="lazy"
-            crossOrigin="anonymous"
             onError={() => setImageFailed(true)}
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
@@ -73,6 +72,13 @@ function EventCardMedia({ event, showStatus }: { event: EventPublic; showStatus:
         <div className="absolute left-sm top-sm">
           <EventStatusBadge status={event.status} onImage={hasImage} />
         </div>
+      )}
+
+      {/* Public lists hide the status, but should still say what's over. */}
+      {!showStatus && new Date(event.end_datetime) <= new Date() && (
+        <span className="absolute left-sm top-sm rounded-full bg-surface px-3 py-1 font-label-md text-label-md text-on-surface-variant shadow-ambient">
+          Finished
+        </span>
       )}
 
       {/* Date chip — top-right, mirrors the original design. */}

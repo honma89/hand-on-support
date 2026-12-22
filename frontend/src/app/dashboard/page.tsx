@@ -28,7 +28,10 @@ export default function DashboardPage() {
   const { data: leaderboard } = useLeaderboard("all_time");
 
   const upcoming = registrations?.filter(
-    (r) => r.status !== "cancelled" && new Date(r.event.start_datetime) >= new Date(),
+    (r) =>
+      r.status !== "cancelled" &&
+      r.event.status !== "cancelled" &&
+      new Date(r.event.start_datetime) >= new Date(),
   );
 
   const points = balance?.balance ?? 0;
@@ -208,7 +211,7 @@ export default function DashboardPage() {
                   className="flex items-center justify-between p-sm bg-surface rounded-lg"
                 >
                   <div className="flex items-center gap-sm">
-                    <span className="font-headline-md text-headline-md text-primary-fixed-dim w-6 text-center">
+                    <span className="font-headline-md text-headline-md text-primary w-6 text-center">
                       {entry.rank}
                     </span>
                     <div className="w-8 h-8 rounded-full bg-surface-variant flex items-center justify-center font-label-md text-label-md text-on-surface-variant">
