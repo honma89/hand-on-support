@@ -2,7 +2,7 @@
 
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { DZONGKHAGS, EVENT_CATEGORIES } from "@/lib/constants/bhutan";
+import { EVENT_CATEGORIES, EVENT_DISTRICTS } from "@/lib/constants/bhutan";
 
 export interface SelectFilter<K extends string> {
   key: K;
@@ -26,7 +26,7 @@ export const DZONGKHAG_FILTER: SelectFilter<"dzongkhag"> = {
   key: "dzongkhag",
   label: "Filter by dzongkhag (district)",
   allLabel: "All districts",
-  options: toOptions(DZONGKHAGS),
+  options: toOptions(EVENT_DISTRICTS),
 };
 
 export const STATUS_FILTER: SelectFilter<"status"> = {

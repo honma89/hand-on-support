@@ -33,6 +33,12 @@ export const DZONGKHAGS = [
   "Zhemgang",
 ] as const;
 
+/**
+ * Where an event can take place: a dzongkhag, or "Other" for the rare one
+ * that doesn't map to a single district (e.g. multi-district or virtual).
+ */
+export const EVENT_DISTRICTS = [...DZONGKHAGS, "Other"] as const;
+
 export type Dzongkhag = (typeof DZONGKHAGS)[number];
 
 /**
@@ -117,7 +123,11 @@ export function getCategoryTheme(category: string | null | undefined): CategoryT
   return partial ? CATEGORY_THEMES[partial] : DEFAULT_CATEGORY_THEME;
 }
 
-/** Categories offered in the filter bar. Extend freely — themes fall back gracefully. */
+/**
+ * Categories offered when creating an event and when filtering, so every
+ * event can be found by its category. Extend freely — themes fall back
+ * gracefully.
+ */
 export const EVENT_CATEGORIES = [
   "Environment",
   "Education",
@@ -126,4 +136,5 @@ export const EVENT_CATEGORIES = [
   "Culture",
   "Disaster Relief",
   "Sports",
+  "Other",
 ] as const;
