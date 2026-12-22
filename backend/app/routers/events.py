@@ -79,9 +79,13 @@ async def list_events_near_me(
 
 
 @router.get("/{event_id}", response_model=EventDetail)
-async def get_event(event_id: uuid.UUID, service: EventService = Depends(get_event_service)):
+async def get_event(
+    event_id: uuid.UUID,
+    current_user: CurrentUserOptional,
+    service: EventService = Depends(get_event_service),
+):
     try:
-        return await service.get_event_detail(event_id)
+        return await service.get_event_detail(event_id, current_user)
     except NotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message)
 
@@ -89,13 +93,14 @@ async def get_event(event_id: uuid.UUID, service: EventService = Depends(get_eve
 @router.get("/{event_id}/similar", response_model=list[EventPublic])
 async def get_similar_events(
     event_id: uuid.UUID,
+    current_user: CurrentUserOptional,
     limit: int = Query(default=5, ge=1, le=20),
     service: EventService = Depends(get_event_service),
 ):
     """Other upcoming events worth showing on this event's detail page -
     same category first, same dzongkhag as a fallback."""
     try:
-        return await service.get_similar_events(event_id, limit=limit)
+        return await service.get_similar_events(event_id, current_user, limit=limit)
     except NotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message)
 

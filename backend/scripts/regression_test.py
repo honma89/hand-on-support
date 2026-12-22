@@ -107,6 +107,26 @@ async def main() -> None:
         assert await listed(client, tag, status="draft") == published
     print("OK organizers see their own drafts and nobody else's")
 
+    # Direct links
+    for path in (f"/events/{my_draft}", f"/events/{my_draft}/similar"):
+        for client, status in (
+            (organizer, 200), (admin, 200), (other, 404), (registered, 404), (anonymous, 404)
+        ):
+            await expect(client, "GET", path, status)
+    await expect(anonymous, "GET", f"/events/{mine}", 200)
+
+    # Unpublishing keeps volunteers' spots, so they can open it until they withdraw
+    await expect(registered, "POST", f"/events/{mine}/register", 201)
+    await expect(organizer, "PATCH", f"/events/{mine}", 200, json={"status": "draft"})
+    await expect(registered, "GET", f"/events/{mine}", 200)
+    await expect(withdrawn, "GET", f"/events/{mine}", 404)
+    await expect(registered, "DELETE", f"/events/{mine}/register", 200)
+    await expect(registered, "GET", f"/events/{mine}", 404)
+
+    await expect(other, "PATCH", f"/events/{theirs}", 200, json={"status": "cancelled"})
+    await expect(anonymous, "GET", f"/events/{theirs}", 200)
+    print("OK draft links only open for people entitled to see them")
+
     # Deletion
     empty = await make_event(organizer)
     await expect(organizer, "DELETE", f"/events/{empty}", 403)
