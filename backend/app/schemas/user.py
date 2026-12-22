@@ -7,7 +7,11 @@ from app.models.enums import UserRole
 
 
 class UserPublic(BaseModel):
-    """Safe-to-expose user representation. Never includes hashed_password."""
+    """
+    Full account details, including contact information. Despite the name, only
+    return this to the user themselves, admins, or the organizer of an event
+    they signed up for. For anyone else use UserProfile.
+    """
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -17,6 +21,20 @@ class UserPublic(BaseModel):
     phone_number: str | None = None
     role: UserRole
     is_active: bool
+    dzongkhag: str | None = None
+    bio: str | None = None
+    avatar_url: str | None = None
+    skills: str | None = None
+    created_at: datetime
+
+
+class UserProfile(BaseModel):
+    """What other members may see: no contact details, role or account status."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    full_name: str
     dzongkhag: str | None = None
     bio: str | None = None
     avatar_url: str | None = None
