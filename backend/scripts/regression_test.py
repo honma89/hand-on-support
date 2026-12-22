@@ -1,6 +1,6 @@
 """
 Manual regression checks for session refresh, event visibility, deletion
-rules and cancellation notices. Like smoke_test.py it writes test rows, so run it
+rules, cancellation notices and list paging. Like smoke_test.py it writes test rows, so run it
 against a disposable database only:
 
     pip install -r requirements-dev.txt
@@ -159,6 +159,41 @@ async def main() -> None:
     assert await cancelled_notices(waitlisted) == 1
     assert await cancelled_notices(withdrawn) == 0
     print("OK cancelling notifies registered and waitlisted volunteers once")
+
+    # Paging: identical start times, so only the tie-breaker keeps pages stable
+    tag = uuid.uuid4().hex
+    created = {await make_event(organizer, title=f"{tag} {n}") for n in range(5)}
+    await make_event(other, title=tag)
+    seen: list[str] = []
+    for offset in (0, 2, 4):
+        r = await organizer.get(
+            f"{API}/events", params={"q": tag, "organizer_id": my_id, "offset": offset, "limit": 2}
+        )
+        assert r.headers["X-Total-Count"] == "5", r.headers
+        seen += [e["id"] for e in r.json()]
+    assert len(seen) == 5 and set(seen) == created
+    assert len(await listed(organizer, tag, exclude_own=True)) == 1
+    assert len(await listed(anonymous, tag, exclude_own=True)) == 6  # no "own" when logged out
+
+    async def users(**params) -> tuple[list[dict], int]:
+        r = await admin.get(f"{API}/users", params=params)
+        assert r.status_code == 200, r.text
+        return r.json(), int(r.headers["X-Total-Count"])
+
+    _, everyone = await users(limit=1)
+    ids: list[str] = []
+    for offset in range(0, everyone, 3):
+        ids += [u["id"] for u in (await users(offset=offset, limit=3))[0]]
+    assert len(ids) == len(set(ids)) == everyone
+    email = (await organizer.get(f"{API}/auth/me")).json()["email"]
+    assert [u["id"] for u in (await users(q=email.upper()))[0]] == [my_id]
+    assert (await users(q=email.replace("_", "%")))[1] == 0  # wildcards match literally
+    assert {u["role"] for u in (await users(role="organizer"))[0]} == {"organizer"}
+    await expect(admin, "PUT", f"/users/{other_id}", 200, json={"is_active": False})
+    assert other_id in {u["id"] for u in (await users(is_active=False, limit=200))[0]}
+    assert other_id not in {u["id"] for u in (await users(is_active=True, limit=200))[0]}
+    await expect(organizer, "GET", "/users", 403)
+    print("OK lists page without gaps or repeats and report correct totals")
 
     for client in (admin, organizer, other, anonymous, registered, waitlisted, withdrawn):
         await client.aclose()

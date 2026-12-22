@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 import { useCurrentUser } from "@/lib/hooks/use-auth";
-import { useUsers, useUpdateUser } from "@/lib/hooks/use-users";
+import { useUsersPage, useUpdateUser } from "@/lib/hooks/use-users";
+import { EmptyState } from "@/components/common/empty-state";
+import { ListFilters, type SelectFilter } from "@/components/common/list-filters";
+import { Pagination } from "@/components/common/pagination";
+import { useListControls } from "@/lib/hooks/use-list-controls";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import type { User, UserRole } from "@/lib/types";
@@ -91,9 +95,38 @@ function UserRow({ user, isSelf }: { user: User; isSelf: boolean }) {
   );
 }
 
+const NO_FILTERS = { query: "", role: "", is_active: "" };
+const SELECTS: SelectFilter<"role" | "is_active">[] = [
+  {
+    key: "role",
+    label: "Filter by role",
+    allLabel: "All roles",
+    options: [
+      { value: "volunteer", label: "Volunteer" },
+      { value: "organizer", label: "Organizer" },
+      { value: "admin", label: "Admin" },
+    ],
+  },
+  {
+    key: "is_active",
+    label: "Filter by account status",
+    allLabel: "Active and inactive",
+    options: [
+      { value: "true", label: "Active" },
+      { value: "false", label: "Inactive" },
+    ],
+  },
+];
+
 export default function ManageUsersPage() {
   const { data: currentUser } = useCurrentUser();
-  const { data: users, isLoading, isError } = useUsers();
+  const { filters, setFilters, search, page, setPage } = useListControls(NO_FILTERS);
+  const { data, isLoading, isError } = useUsersPage(page, {
+    q: search,
+    role: filters.role,
+    is_active: filters.is_active,
+  });
+  const users = data?.items;
 
   return (
     <main className="min-h-screen bg-background px-margin-mobile md:px-margin-desktop py-xl">
@@ -105,6 +138,13 @@ export default function ManageUsersPage() {
           Change a volunteer&apos;s role or deactivate their account.
         </p>
 
+        <ListFilters
+          value={filters}
+          onChange={setFilters}
+          searchLabel="Search by name or email"
+          selects={SELECTS}
+        />
+
         {isLoading && (
           <p className="text-on-surface-variant font-body-md text-body-md">Loading users…</p>
         )}
@@ -114,7 +154,15 @@ export default function ManageUsersPage() {
           </p>
         )}
 
-        {users && (
+        {data?.total === 0 && (
+          <EmptyState
+            icon="search_off"
+            title="No matching users"
+            description="Try a different search or widen your filters."
+          />
+        )}
+
+        {users && users.length > 0 && (
           <div className="glass-card rounded-xl p-md shadow-ambient overflow-x-auto">
             <table className="w-full text-left">
               <thead>
@@ -139,6 +187,8 @@ export default function ManageUsersPage() {
             </table>
           </div>
         )}
+
+        {data && <Pagination page={page} total={data.total} onPageChange={setPage} label="users" />}
       </div>
     </main>
   );

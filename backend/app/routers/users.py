@@ -1,11 +1,12 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundError
 from app.db.session import get_db
 from app.deps import CurrentUser, get_user_repository, require_admin
+from app.models.enums import UserRole
 from app.repositories.address_repository import AddressRepository
 from app.repositories.attendance_repository import AttendanceRepository
 from app.repositories.badge_repository import BadgeRepository
@@ -87,12 +88,20 @@ async def get_user_public_profile(
 
 @router.get("", response_model=list[UserPublic], dependencies=[Depends(require_admin)])
 async def list_users(
+    response: Response,
+    q: str | None = Query(default=None, description="Search by name or email"),
+    role: UserRole | None = None,
+    is_active: bool | None = None,
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
     user_repo: UserRepository = Depends(get_user_repository),
 ):
     service = UserService(user_repo)
-    return await service.list_users(offset=offset, limit=limit)
+    users, total = await service.list_users(
+        offset=offset, limit=limit, q=q, role=role, is_active=is_active
+    )
+    response.headers["X-Total-Count"] = str(total)
+    return users
 
 
 @router.put("/{user_id}", response_model=UserPublic, dependencies=[Depends(require_admin)])

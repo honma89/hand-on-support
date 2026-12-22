@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
@@ -29,12 +29,14 @@ def get_event_service(db: AsyncSession = Depends(get_db)) -> EventService:
 
 @router.get("", response_model=list[EventPublic])
 async def list_events(
+    response: Response,
     current_user: CurrentUserOptional,
     status_filter: EventStatus | None = Query(default=None, alias="status"),
     category: str | None = None,
     dzongkhag: str | None = None,
     upcoming_only: bool = False,
     organizer_id: uuid.UUID | None = None,
+    exclude_own: bool = Query(default=False, description="Leave out the caller's own events"),
     q: str | None = Query(default=None, description="Keyword search across title/description/category"),
     sort_by: str = Query(default="soonest", pattern="^(soonest|popular|newest)$"),
     offset: int = Query(default=0, ge=0),
@@ -53,18 +55,21 @@ async def list_events(
     elif current_user is None or current_user.role != UserRole.ADMIN:
         status_filter = EventStatus.PUBLISHED
 
-    return await service.list_events(
+    events, total = await service.list_events(
         status=status_filter,
         category=category,
         dzongkhag=dzongkhag,
         upcoming_only=upcoming_only,
         organizer_id=organizer_id,
         visible_to_organizer_id=visible_to_organizer_id,
+        exclude_organizer_id=current_user.id if exclude_own and current_user else None,
         q=q,
         sort_by=sort_by,
         offset=offset,
         limit=limit,
     )
+    response.headers["X-Total-Count"] = str(total)
+    return events
 
 
 @router.get("/near-me", response_model=list[EventPublic])

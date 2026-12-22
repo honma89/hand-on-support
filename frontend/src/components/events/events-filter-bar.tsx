@@ -149,7 +149,7 @@ export function EventsFilterBar({ value, onChange, className }: EventsFilterBarP
           </span>
           <Input
             type="search"
-            aria-label="Search events by title"
+            aria-label="Search events"
             placeholder="Search events…"
             value={value.query}
             onChange={(e) => onChange({ ...value, query: e.target.value })}

@@ -1,6 +1,7 @@
 import uuid
 
 from app.core.exceptions import NotFoundError
+from app.models.enums import UserRole
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
 from app.schemas.user import AdminUserUpdate, UserUpdate
@@ -27,5 +28,14 @@ class UserService:
             setattr(user, field, value)
         return await self.user_repo.save(user)
 
-    async def list_users(self, offset: int, limit: int) -> list[User]:
-        return await self.user_repo.list_all(offset=offset, limit=limit)
+    async def list_users(
+        self,
+        offset: int,
+        limit: int,
+        q: str | None = None,
+        role: UserRole | None = None,
+        is_active: bool | None = None,
+    ) -> tuple[list[User], int]:
+        return await self.user_repo.list_page(
+            q=q, role=role, is_active=is_active, offset=offset, limit=limit
+        )
